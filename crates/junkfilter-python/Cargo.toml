@@ -1,0 +1,21 @@
+[package]
+name = "junkfilter-python"
+version.workspace = true
+description = "Python binding of the junkfilter engine"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "_junkfilter"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+junkfilter = { path = "../junkfilter" }
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,42 @@
+name: check
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile default
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
+      - run: cargo test --workspace --locked
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install the tools
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install maturin pytest ruff mypy
+      - run: .venv/bin/ruff check python tests tools
+      - run: .venv/bin/ruff format --check python tests tools
+      - run: .venv/bin/mypy python tools
+      - name: Build the package and run the tests
+        run: |
+          . .venv/bin/activate
+          maturin develop --locked
+          python -I -m pytest tests/python

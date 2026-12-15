@@ -1,0 +1,15 @@
+[package]
+name = "junkfilter"
+version.workspace = true
+description = "Fast, high-precision removal of junk documents from web text"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
+keywords = ["text", "filter", "web", "corpus", "dataset"]
+categories = ["text-processing"]
+
+[dependencies]
+
+[lints]
+workspace = true

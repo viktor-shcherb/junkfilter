@@ -1,0 +1,34 @@
+name: Report a wrong decision
+description: A document worth keeping that junkfilter removes, or clear junk that it keeps.
+labels: ["wrong-decision"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Removed a document worth keeping (false positive)
+        - Kept a document that is clearly junk (false negative)
+    validations:
+      required: true
+  - type: textarea
+    id: document
+    attributes:
+      label: Document
+      description: The document text exactly as you passed it to junkfilter. Shorten it only if the decision stays the same.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: Rules that fired
+      description: The rules junkfilter reported in debug mode, and the settings you used.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: junkfilter version
+      description: The output of `pip show junkfilter`, or the commit you built from.
+    validations:
+      required: true

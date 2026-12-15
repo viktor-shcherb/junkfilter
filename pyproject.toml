@@ -1,0 +1,49 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "junkfilter"
+dynamic = ["version"]
+description = "Fast, high-precision removal of junk documents from web text"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Viktor Shcherbakov" }]
+keywords = ["text", "filter", "web", "crawl", "corpus", "dataset", "pretraining", "data-cleaning"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Text Processing :: Filters",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Repository = "https://github.com/viktor-shcherb/junkfilter"
+Changelog = "https://github.com/viktor-shcherb/junkfilter/blob/main/CHANGELOG.md"
+Issues = "https://github.com/viktor-shcherb/junkfilter/issues"
+
+[tool.maturin]
+manifest-path = "crates/junkfilter-python/Cargo.toml"
+python-source = "python"
+module-name = "junkfilter._junkfilter"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+check_untyped_defs = true
+warn_unused_ignores = true

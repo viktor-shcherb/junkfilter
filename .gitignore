@@ -1,0 +1,27 @@
+# Rust build output
+/target/
+**/*.rs.bk
+
+# Python bytecode, environments and caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Python and maturin build output
+/dist/
+/build/
+*.egg-info/
+*.so
+*.pyd
+*.dylib
+wheels/
+
+# Editor and system files
+.idea/
+.vscode/
+*.swp
+.DS_Store
