@@ -108,7 +108,10 @@ struct Pass<'w> {
     boilerplate: &'w Boilerplate,
     chars: usize,
     lines: usize,
+    /// Letters, weighted by [`content_weight`].
     letters: usize,
+    /// Letters, each counting one.
+    letter_chars: usize,
     upper: usize,
     lower: usize,
     sentence_letters: usize,
@@ -154,6 +157,7 @@ impl<'w> Pass<'w> {
             chars: 0,
             lines: 0,
             letters: 0,
+            letter_chars: 0,
             upper: 0,
             lower: 0,
             sentence_letters: 0,
@@ -220,8 +224,10 @@ impl<'w> Pass<'w> {
                 }
             }
             if is_letter {
-                facts.letters += 1;
-                span_letters += 1;
+                let weight = content_weight(ch);
+                self.letters += weight;
+                facts.letters += weight;
+                span_letters += weight;
             } else if ch == '.' {
                 pending_stop = true;
             } else if is_sentence_terminal(ch) {
@@ -259,7 +265,7 @@ impl<'w> Pass<'w> {
     /// Counts the shape of a nonblank line, trimmed, with the facts its
     /// characters gave and whether it is known boilerplate.
     fn nonblank_line(&mut self, trimmed: &str, facts: &LineFacts, boilerplate: bool) {
-        let len = trimmed.chars().count();
+        let len: usize = trimmed.chars().map(content_weight).sum();
         if boilerplate {
             self.boilerplate_lines += 1;
             self.boilerplate_chars += len;
@@ -317,12 +323,12 @@ impl<'w> Pass<'w> {
         if ch.is_ascii() {
             match ch {
                 'a'..='z' => {
-                    self.letters += 1;
+                    self.letter_chars += 1;
                     self.lower += 1;
                     return true;
                 }
                 'A'..='Z' => {
-                    self.letters += 1;
+                    self.letter_chars += 1;
                     self.upper += 1;
                     return true;
                 }
@@ -339,17 +345,17 @@ impl<'w> Pass<'w> {
         }
         match get_general_category(ch) {
             GeneralCategory::UppercaseLetter | GeneralCategory::TitlecaseLetter => {
-                self.letters += 1;
+                self.letter_chars += 1;
                 self.upper += 1;
                 return true;
             }
             GeneralCategory::LowercaseLetter => {
-                self.letters += 1;
+                self.letter_chars += 1;
                 self.lower += 1;
                 return true;
             }
             GeneralCategory::ModifierLetter | GeneralCategory::OtherLetter => {
-                self.letters += 1;
+                self.letter_chars += 1;
                 return true;
             }
             GeneralCategory::DecimalNumber
@@ -445,7 +451,7 @@ impl<'w> Pass<'w> {
                 Signal::sentence_letter_share,
                 ratio(self.sentence_letters, self.letters),
             ),
-            (Signal::letter_share, ratio(self.letters, chars)),
+            (Signal::letter_share, ratio(self.letter_chars, chars)),
             (Signal::digit_share, ratio(self.digits, chars)),
             (Signal::punct_share, ratio(self.punct, chars)),
             (Signal::symbol_share, ratio(self.symbols, chars)),
@@ -564,6 +570,18 @@ impl Word {
             self.letters += 1;
         }
         self.base64 &= ch.is_ascii_alphanumeric() || matches!(ch, '+' | '/' | '=' | '_' | '-');
+    }
+}
+
+/// How many Latin letters carry about as much content as `ch`: 3 for a Han
+/// ideograph, 2 for a kana or a Hangul syllable, 1 for anything else.
+/// Weighted letters and line widths make size thresholds mean the same in
+/// scripts that pack more into a character.
+fn content_weight(ch: char) -> usize {
+    match u32::from(ch) {
+        0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF | 0x2_0000..=0x3_FFFF => 3,
+        0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D | 0xAC00..=0xD7A3 => 2,
+        _ => 1,
     }
 }
 
@@ -867,5 +885,16 @@ mod tests {
         let signals = measure("ANNUAL REPORT\nshort one\n委員会");
         assert!((signals.get(Signal::uppercase_share) - 12.0 / 20.0).abs() < 1e-9);
         assert!((signals.get(Signal::longest_line_letters) - 12.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn weights_letters_by_content() {
+        // Five Han ideographs carry about as much as fifteen Latin letters.
+        let chinese = measure("委员会批准。");
+        assert!((chinese.get(Signal::letters) - 15.0).abs() < 1e-9);
+        assert!((chinese.get(Signal::sentence_letters) - 15.0).abs() < 1e-9);
+        assert!((chinese.get(Signal::letter_share) - 5.0 / 6.0).abs() < 1e-9);
+        let korean = measure("위원회");
+        assert!((korean.get(Signal::letters) - 6.0).abs() < 1e-9);
     }
 }

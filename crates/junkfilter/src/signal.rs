@@ -89,20 +89,23 @@ signals! {
         lines,
         /// Lines with a character other than whitespace.
         nonblank_lines,
-        /// Letters: characters of Unicode categories `L*`. The measure of
-        /// size that means the same in every script.
+        /// Letters, characters of Unicode categories `L*`, weighted by
+        /// content: a Han ideograph counts 3 and a kana or Hangul syllable
+        /// 2, about the Latin letters that carry as much. The measure of
+        /// size that means the same in every script. Line widths are
+        /// weighted the same way.
         letters,
-        /// Letters in sentences: spans of at least 15 letters within a
+        /// Weighted letters in sentences: spans of at least 15 within a
         /// line that end at a Unicode sentence terminal, such as `.`,
         /// `?`, `。`, `।` or `۔`.
         sentence_letters,
         /// Share of letters that are in sentences.
         sentence_letter_share,
-        /// Letters in the line with the most letters.
+        /// Weighted letters in the line with the most of them.
         longest_line_letters,
         /// Share of cased letters that are upper case.
         uppercase_share,
-        /// Share of characters that are letters.
+        /// Share of characters that are letters, each counting one.
         letter_share,
         /// Share of characters that are digits or other numbers.
         digit_share,
@@ -136,13 +139,11 @@ signals! {
         unique_word_ratio,
         /// Share of words that contain a letter.
         alpha_word_ratio,
-        /// Mean characters per nonblank line, without surrounding
-        /// whitespace.
+        /// Mean width of nonblank lines, without surrounding whitespace.
         mean_line_len,
-        /// Share of nonblank lines of 20 characters or fewer.
+        /// Share of nonblank lines of width 20 or less.
         short_line_share,
-        /// Share of nonblank-line characters in lines of 20 characters or
-        /// fewer.
+        /// Share of nonblank-line width in lines of width 20 or less.
         short_line_char_share,
         /// Share of nonblank lines that end at a Unicode sentence
         /// terminal, possibly followed by closing quotes or brackets.
@@ -163,7 +164,7 @@ signals! {
         /// text found on many unrelated sites, in any language, such as
         /// `skip to content` or `お問い合わせ`.
         boilerplate_line_share,
-        /// Share of nonblank-line characters in known boilerplate lines.
+        /// Share of nonblank-line width in known boilerplate lines.
         boilerplate_char_share,
         /// Share of nonblank lines shaped `label: value`: a label of at
         /// most 40 characters with a letter, a colon (`:` or `：`) and a
@@ -172,9 +173,9 @@ signals! {
         /// Share of nonblank lines with two or more separator words, such
         /// as the `›` of `Home › Docs › Install` or the `|` of a menu.
         separator_line_share,
-        /// Share of nonblank-line characters in repeats of an earlier line.
+        /// Share of nonblank-line width in repeats of an earlier line.
         dup_line_char_share,
-        /// Share of nonblank-line characters in the most frequent line,
+        /// Share of nonblank-line width in the most frequent line,
         /// counting every occurrence.
         top_line_char_share,
         /// Distinct nonblank lines per nonblank line.
