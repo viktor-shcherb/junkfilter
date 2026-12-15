@@ -615,7 +615,7 @@ fn is_field_line(line: &str) -> bool {
         && !value.trim().is_empty()
 }
 
-/// Whether `word` looks like a file name with an extension, such as
+/// Whether `word` looks like a bare file name with an extension, such as
 /// `data.csv`, or a directory name, such as `docs/`.
 fn is_file_name(word: &str) -> bool {
     if let Some(name) = word.strip_suffix('/') {
@@ -624,7 +624,10 @@ fn is_file_name(word: &str) -> bool {
     let Some((name, extension)) = word.rsplit_once('.') else {
         return false;
     };
+    // A path, DOI, address or query, such as `doi.org/10.1016/j.cell`, is
+    // not a listed file.
     !name.is_empty()
+        && !name.contains(['/', ':', '=', '?', '@'])
         && (1..=5).contains(&extension.len())
         && extension.bytes().all(|b| b.is_ascii_alphanumeric())
         && extension.bytes().any(|b| b.is_ascii_alphabetic())
@@ -853,6 +856,8 @@ mod tests {
         let listing = "Name Last modified Size\nreadme.txt 2019-03-04 12:10 1.2K\ndocs/ 04-Mar-2019 08:00 -\nIndex";
         assert!((measure(listing).get(Signal::listing_line_share) - 0.5).abs() < 1e-9);
         assert!(measure("Version 1.2.3 shipped on 2019.").get(Signal::listing_line_share) < 1e-9);
+        let reference = "Smith J. Cells. doi.org/10.1016/j.cell 2019-03-04\nJones K. https://x.org/a.pdf 2020-01-02";
+        assert!(measure(reference).get(Signal::listing_line_share) < 1e-9);
     }
 
     #[test]
