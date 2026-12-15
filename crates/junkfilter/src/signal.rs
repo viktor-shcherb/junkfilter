@@ -159,6 +159,12 @@ signals! {
         /// name, such as `data.csv` or `docs/`, and a date such as
         /// `2019-03-04` or `04-Mar-2019`.
         listing_line_share,
+        /// Share of nonblank lines that are known boilerplate: interface
+        /// text found on many unrelated sites, in any language, such as
+        /// `skip to content` or `お問い合わせ`.
+        boilerplate_line_share,
+        /// Share of nonblank-line characters in known boilerplate lines.
+        boilerplate_char_share,
         /// Share of nonblank lines shaped `label: value`: a label of at
         /// most 40 characters with a letter, a colon (`:` or `：`) and a
         /// value. Records and data sheets are made of them.

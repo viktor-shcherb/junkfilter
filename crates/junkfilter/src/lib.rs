@@ -31,6 +31,7 @@
 //! for tuning and for understanding a decision. [`Measurer`] returns every
 //! signal of a document.
 
+mod boilerplate;
 mod filter;
 mod measure;
 mod phrase;

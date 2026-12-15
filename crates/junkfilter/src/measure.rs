@@ -5,6 +5,7 @@ use std::hash::Hasher;
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
+use crate::boilerplate::{Boilerplate, LineHash};
 use crate::phrase::{FAMILY_COUNT, HEAD_CHARS, PhraseCounter};
 use crate::sentence_terminal::SENTENCE_TERMINALS;
 use crate::signal::{Signal, Signals};
@@ -58,19 +59,21 @@ struct LineCount {
 /// Measures documents.
 pub(crate) struct Meter {
     phrases: PhraseCounter,
+    boilerplate: Boilerplate,
 }
 
 impl Meter {
     pub(crate) fn new() -> Meter {
         Meter {
             phrases: PhraseCounter::new(),
+            boilerplate: Boilerplate::new(),
         }
     }
 
     /// Measures the first tier of `text` into `signals`.
     pub(crate) fn first_tier(&self, text: &str, workspace: &mut Workspace, signals: &mut Signals) {
         *signals = Signals::default();
-        let mut pass = Pass::new(workspace);
+        let mut pass = Pass::new(workspace, &self.boilerplate);
         for line in text.split('\n') {
             pass.line(line);
         }
@@ -102,6 +105,7 @@ fn head(text: &str) -> &str {
 /// The running counts of the first-tier pass.
 struct Pass<'w> {
     workspace: &'w mut Workspace,
+    boilerplate: &'w Boilerplate,
     chars: usize,
     lines: usize,
     letters: usize,
@@ -136,14 +140,17 @@ struct Pass<'w> {
     field_lines: usize,
     separator_lines: usize,
     dup_line_chars: usize,
+    boilerplate_lines: usize,
+    boilerplate_chars: usize,
 }
 
 impl<'w> Pass<'w> {
-    fn new(workspace: &'w mut Workspace) -> Pass<'w> {
+    fn new(workspace: &'w mut Workspace, boilerplate: &'w Boilerplate) -> Pass<'w> {
         workspace.distinct_words.clear();
         workspace.line_counts.clear();
         Pass {
             workspace,
+            boilerplate,
             chars: 0,
             lines: 0,
             letters: 0,
@@ -178,6 +185,8 @@ impl<'w> Pass<'w> {
             field_lines: 0,
             separator_lines: 0,
             dup_line_chars: 0,
+            boilerplate_lines: 0,
+            boilerplate_chars: 0,
         }
     }
 
@@ -191,6 +200,7 @@ impl<'w> Pass<'w> {
         }
         let mut line_chars = 0;
         let mut facts = LineFacts::default();
+        let mut line_hash = LineHash::default();
         let mut word = Word::default();
         // Letters since the last sentence terminal, and whether a full
         // stop waits for the next character to tell whether it ends a
@@ -198,6 +208,7 @@ impl<'w> Pass<'w> {
         let mut span_letters = 0;
         let mut pending_stop = false;
         for (at, ch) in line.char_indices() {
+            line_hash.push(ch);
             line_chars += 1;
             let is_letter = self.classify(ch);
             if pending_stop {
@@ -240,14 +251,19 @@ impl<'w> Pass<'w> {
         self.chars += line_chars;
         let trimmed = line.trim();
         if !trimmed.is_empty() {
-            self.nonblank_line(trimmed, &facts);
+            let boilerplate = self.boilerplate.contains(line_hash.finish());
+            self.nonblank_line(trimmed, &facts, boilerplate);
         }
     }
 
     /// Counts the shape of a nonblank line, trimmed, with the facts its
-    /// characters gave.
-    fn nonblank_line(&mut self, trimmed: &str, facts: &LineFacts) {
+    /// characters gave and whether it is known boilerplate.
+    fn nonblank_line(&mut self, trimmed: &str, facts: &LineFacts, boilerplate: bool) {
         let len = trimmed.chars().count();
+        if boilerplate {
+            self.boilerplate_lines += 1;
+            self.boilerplate_chars += len;
+        }
         self.nonblank += 1;
         self.nonblank_chars += len;
         if len <= SHORT_LINE {
@@ -475,6 +491,14 @@ impl<'w> Pass<'w> {
             (
                 Signal::separator_line_share,
                 ratio(self.separator_lines, nonblank),
+            ),
+            (
+                Signal::boilerplate_line_share,
+                ratio(self.boilerplate_lines, nonblank),
+            ),
+            (
+                Signal::boilerplate_char_share,
+                ratio(self.boilerplate_chars, self.nonblank_chars),
             ),
             (
                 Signal::dup_line_char_share,
