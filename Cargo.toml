@@ -3,7 +3,7 @@ resolver = "3"
 members = ["bench", "crates/junkfilter", "crates/junkfilter-python"]
 
 [workspace.package]
-version = "0.1.0-a1"
+version = "0.1.0-a2.dev0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/viktor-shcherb/junkfilter"
