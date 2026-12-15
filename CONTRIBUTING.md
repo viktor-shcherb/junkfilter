@@ -57,7 +57,10 @@ maturin develop && pytest tests/python
 
 - **Tests** for the behaviour it adds or changes.
 - **Throughput.** A change on the document path reports its effect on
-  documents per second, measured on a realistic document mix.
+  documents per second, measured on a realistic document mix with
+  `cargo run --release -p junkfilter-bench -- DOCUMENTS.jsonl [RULES.toml]`,
+  where each line of the documents file is a JSON object with a `text`
+  field.
 - **A change fragment** when users of the library would notice it.
 
 ### Change fragments

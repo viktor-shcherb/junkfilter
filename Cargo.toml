@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/junkfilter", "crates/junkfilter-python"]
+members = ["bench", "crates/junkfilter", "crates/junkfilter-python"]
 
 [workspace.package]
 version = "0.1.0-a0.dev0"
