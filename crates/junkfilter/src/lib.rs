@@ -35,6 +35,7 @@ mod filter;
 mod measure;
 mod phrase;
 mod rule;
+mod sentence_terminal;
 mod signal;
 
 pub use filter::{Filter, Measurer};

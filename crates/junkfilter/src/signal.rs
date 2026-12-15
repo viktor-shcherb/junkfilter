@@ -65,13 +65,13 @@ macro_rules! signals {
 }
 
 /// How much work a signal costs. The first tier comes from one pass over
-/// the text; the second tier works on the words the first tier collected
-/// and runs only when a rule needs it.
+/// the text; the second tier hashes every span of the text and runs only
+/// when a rule needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {
     /// Computed in the single pass over the text.
     First,
-    /// Computed from the first tier's word list when a rule needs it.
+    /// Computed in a second pass, when a rule needs it.
     Second,
 }
 
@@ -81,12 +81,23 @@ signals! {
         chars,
         /// Bytes of UTF-8.
         bytes,
-        /// Words: runs of characters between whitespace.
+        /// Words: runs of characters between whitespace. Scripts written
+        /// without spaces, such as Chinese, Japanese and Thai, have few
+        /// and long words; size rules use `letters`.
         words,
         /// Lines, counting an empty last line.
         lines,
         /// Lines with a character other than whitespace.
         nonblank_lines,
+        /// Letters: characters of Unicode categories `L*`. The measure of
+        /// size that means the same in every script.
+        letters,
+        /// Letters in sentences: spans of at least 15 letters within a
+        /// line that end at a Unicode sentence terminal, such as `.`,
+        /// `?`, `。`, `।` or `۔`.
+        sentence_letters,
+        /// Share of letters that are in sentences.
+        sentence_letter_share,
         /// Share of characters that are letters.
         letter_share,
         /// Share of characters that are digits or other numbers.
@@ -129,8 +140,8 @@ signals! {
         /// Share of nonblank-line characters in lines of 20 characters or
         /// fewer.
         short_line_char_share,
-        /// Share of nonblank lines that end in sentence-final or closing
-        /// punctuation.
+        /// Share of nonblank lines that end at a Unicode sentence
+        /// terminal, possibly followed by closing quotes or brackets.
         terminal_punct_line_share,
         /// Share of nonblank lines that are more than half digits.
         numeric_line_share,
@@ -140,6 +151,10 @@ signals! {
         pipe_line_share,
         /// Share of nonblank lines that are a single URL.
         url_line_share,
+        /// Share of nonblank lines that list a file: a file or directory
+        /// name, such as `data.csv` or `docs/`, and a date such as
+        /// `2019-03-04` or `04-Mar-2019`.
+        listing_line_share,
         /// Share of nonblank-line characters in repeats of an earlier line.
         dup_line_char_share,
         /// Share of nonblank-line characters in the most frequent line,
@@ -169,18 +184,12 @@ signals! {
         phrase_captcha,
     }
     Second {
-        /// Share of word characters in the most frequent repeated word
-        /// pair, counting every occurrence.
-        top_2gram_char_share,
-        /// Share of word characters in the most frequent repeated word
-        /// triple, counting every occurrence.
-        top_3gram_char_share,
-        /// Share of word characters covered by word 5-grams that occur
-        /// more than once.
-        dup_5gram_char_share,
-        /// Share of word characters covered by word 10-grams that occur
-        /// more than once.
-        dup_10gram_char_share,
+        /// Share of characters covered by 20-character spans that occur
+        /// more than once, after folding case and collapsing whitespace.
+        dup_20char_share,
+        /// Share of characters covered by 50-character spans that occur
+        /// more than once, after folding case and collapsing whitespace.
+        dup_50char_share,
     }
 }
 

@@ -6,12 +6,20 @@ use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 use crate::phrase::{FAMILY_COUNT, HEAD_CHARS, PhraseCounter};
+use crate::sentence_terminal::SENTENCE_TERMINALS;
 use crate::signal::{Signal, Signals};
 
 /// Words of at least this many characters are long.
 const LONG_WORD: usize = 40;
 /// Nonblank lines of at most this many characters are short.
 const SHORT_LINE: usize = 20;
+/// A span ending at a sentence terminal is a sentence when it has at
+/// least this many letters.
+const SENTENCE_LETTERS: usize = 15;
+/// One in this many spans is hashed in the second tier. Which spans are
+/// hashed depends only on their content, so every copy of a repeated span
+/// is chosen alike.
+const SPAN_SAMPLING: u64 = 4;
 
 /// Reusable buffers for measuring documents.
 ///
@@ -20,15 +28,16 @@ const SHORT_LINE: usize = 20;
 /// buffers grow. A workspace is not shared between threads.
 #[derive(Default)]
 pub struct Workspace {
-    /// Hashes of the case-folded words, in text order.
-    word_hashes: Vec<u64>,
-    /// Characters of each word, in text order.
-    word_lens: Vec<u32>,
+    /// Hashes of the distinct case-folded words.
     distinct_words: FxHashSet<u64>,
     /// Occurrences and characters of each distinct trimmed nonblank line,
     /// by hash.
     line_counts: FxHashMap<u64, LineCount>,
-    gram_counts: FxHashMap<u64, u32>,
+    /// The case-folded text with whitespace runs as one space.
+    folded: Vec<u32>,
+    /// Hashes of the sampled spans, with their start in `folded`.
+    spans: Vec<(u64, usize)>,
+    span_counts: FxHashMap<u64, u32>,
     covered: Vec<bool>,
 }
 
@@ -58,8 +67,7 @@ impl Meter {
         }
     }
 
-    /// Measures the first tier of `text` into `signals`, leaving the words
-    /// in `workspace` for the second tier.
+    /// Measures the first tier of `text` into `signals`.
     pub(crate) fn first_tier(&self, text: &str, workspace: &mut Workspace, signals: &mut Signals) {
         *signals = Signals::default();
         let mut pass = Pass::new(workspace);
@@ -75,22 +83,11 @@ impl Meter {
         }
     }
 
-    /// Measures the second tier from the words the first tier left in
-    /// `workspace`.
-    pub(crate) fn second_tier(workspace: &mut Workspace, signals: &mut Signals) {
-        let total: u64 = workspace.word_lens.iter().map(|&len| u64::from(len)).sum();
-        for (n, signal) in [
-            (2, Signal::top_2gram_char_share),
-            (3, Signal::top_3gram_char_share),
-        ] {
-            signals.set(signal, top_gram_share(workspace, n, total));
-        }
-        for (n, signal) in [
-            (5, Signal::dup_5gram_char_share),
-            (10, Signal::dup_10gram_char_share),
-        ] {
-            signals.set(signal, dup_gram_share(workspace, n, total));
-        }
+    /// Measures the second tier of `text` into `signals`.
+    pub(crate) fn second_tier(text: &str, workspace: &mut Workspace, signals: &mut Signals) {
+        fold(text, &mut workspace.folded);
+        signals.set(Signal::dup_20char_share, dup_span_share(workspace, 20));
+        signals.set(Signal::dup_50char_share, dup_span_share(workspace, 50));
     }
 }
 
@@ -108,6 +105,7 @@ struct Pass<'w> {
     chars: usize,
     lines: usize,
     letters: usize,
+    sentence_letters: usize,
     digits: usize,
     punct: usize,
     symbols: usize,
@@ -115,6 +113,7 @@ struct Pass<'w> {
     controls: usize,
     private_use: usize,
     replacements: usize,
+    words: usize,
     longest_word: usize,
     word_chars: usize,
     long_word_chars: usize,
@@ -130,13 +129,12 @@ struct Pass<'w> {
     bullet_lines: usize,
     pipe_lines: usize,
     url_lines: usize,
+    listing_lines: usize,
     dup_line_chars: usize,
 }
 
 impl<'w> Pass<'w> {
     fn new(workspace: &'w mut Workspace) -> Pass<'w> {
-        workspace.word_hashes.clear();
-        workspace.word_lens.clear();
         workspace.distinct_words.clear();
         workspace.line_counts.clear();
         Pass {
@@ -144,6 +142,7 @@ impl<'w> Pass<'w> {
             chars: 0,
             lines: 0,
             letters: 0,
+            sentence_letters: 0,
             digits: 0,
             punct: 0,
             symbols: 0,
@@ -151,6 +150,7 @@ impl<'w> Pass<'w> {
             controls: 0,
             private_use: 0,
             replacements: 0,
+            words: 0,
             longest_word: 0,
             word_chars: 0,
             long_word_chars: 0,
@@ -166,6 +166,7 @@ impl<'w> Pass<'w> {
             bullet_lines: 0,
             pipe_lines: 0,
             url_lines: 0,
+            listing_lines: 0,
             dup_line_chars: 0,
         }
     }
@@ -179,45 +180,62 @@ impl<'w> Pass<'w> {
             self.spaces += 1;
         }
         let mut line_chars = 0;
-        let mut line_digits = 0;
-        let mut pipes = 0;
+        let mut facts = LineFacts::default();
         let mut word = Word::default();
-        let mut words_in_line = 0;
-        let mut first_word_is_url = false;
+        // Letters since the last sentence terminal, and whether a full
+        // stop waits for the next character to tell whether it ends a
+        // sentence.
+        let mut span_letters = 0;
+        let mut pending_stop = false;
         for (at, ch) in line.char_indices() {
             line_chars += 1;
-            self.classify(ch);
+            let is_letter = self.classify(ch);
+            if pending_stop {
+                pending_stop = false;
+                // A full stop before a letter or digit is part of a name
+                // or number, such as `U.S.` or `3.5`.
+                if !ch.is_alphanumeric() {
+                    self.end_sentence(&mut span_letters);
+                }
+            }
+            if is_letter {
+                span_letters += 1;
+            } else if ch == '.' {
+                pending_stop = true;
+            } else if is_sentence_terminal(ch) {
+                self.end_sentence(&mut span_letters);
+            }
             if ch.is_numeric() {
-                line_digits += 1;
+                facts.digits += 1;
             }
             if ch == '|' {
-                pipes += 1;
+                facts.pipes += 1;
             }
             if ch.is_whitespace() {
                 if word.chars > 0 {
-                    let is_url = self.end_word(&word, line);
-                    words_in_line += 1;
-                    if words_in_line == 1 {
-                        first_word_is_url = is_url;
-                    }
+                    self.end_word(&word, line, &mut facts);
                     word = Word::default();
                 }
             } else {
                 word.add(at, ch);
             }
         }
+        if pending_stop {
+            self.end_sentence(&mut span_letters);
+        }
         if word.chars > 0 {
-            let is_url = self.end_word(&word, line);
-            words_in_line += 1;
-            if words_in_line == 1 {
-                first_word_is_url = is_url;
-            }
+            self.end_word(&word, line, &mut facts);
         }
         self.chars += line_chars;
         let trimmed = line.trim();
-        if trimmed.is_empty() {
-            return;
+        if !trimmed.is_empty() {
+            self.nonblank_line(trimmed, &facts);
         }
+    }
+
+    /// Counts the shape of a nonblank line, trimmed, with the facts its
+    /// characters gave.
+    fn nonblank_line(&mut self, trimmed: &str, facts: &LineFacts) {
         let len = trimmed.chars().count();
         self.nonblank += 1;
         self.nonblank_chars += len;
@@ -225,22 +243,28 @@ impl<'w> Pass<'w> {
             self.short_lines += 1;
             self.short_line_chars += len;
         }
-        if trimmed.ends_with([
-            '.', '!', '?', '…', '。', '！', '？', ':', ';', '"', '\'', ')', ']', '»',
-        ]) {
+        if trimmed
+            .trim_end_matches(is_closing)
+            .chars()
+            .next_back()
+            .is_some_and(is_sentence_terminal)
+        {
             self.terminal_lines += 1;
         }
-        if 2 * line_digits > len {
+        if 2 * facts.digits > len {
             self.numeric_lines += 1;
         }
         if trimmed.starts_with(['-', '*', '•', '·', '|', '>', '›', '»']) {
             self.bullet_lines += 1;
         }
-        if pipes >= 2 {
+        if facts.pipes >= 2 {
             self.pipe_lines += 1;
         }
-        if words_in_line == 1 && first_word_is_url {
+        if facts.words == 1 && facts.first_word_is_url {
             self.url_lines += 1;
+        }
+        if facts.file && facts.date {
+            self.listing_lines += 1;
         }
         let seen = self
             .workspace
@@ -254,17 +278,21 @@ impl<'w> Pass<'w> {
         }
     }
 
-    fn classify(&mut self, ch: char) {
+    /// Counts the class of `ch` and says whether it is a letter.
+    fn classify(&mut self, ch: char) -> bool {
         if ch.is_ascii() {
             match ch {
-                'a'..='z' | 'A'..='Z' => self.letters += 1,
+                'a'..='z' | 'A'..='Z' => {
+                    self.letters += 1;
+                    return true;
+                }
                 '0'..='9' => self.digits += 1,
                 ' ' | '\t' | '\r' => self.spaces += 1,
                 '\0'..='\x1f' | '\x7f' => self.controls += 1,
                 '$' | '+' | '<' | '=' | '>' | '^' | '`' | '|' | '~' => self.symbols += 1,
                 _ => self.punct += 1,
             }
-            return;
+            return false;
         }
         if ch == '\u{fffd}' {
             self.replacements += 1;
@@ -274,7 +302,10 @@ impl<'w> Pass<'w> {
             | GeneralCategory::LowercaseLetter
             | GeneralCategory::TitlecaseLetter
             | GeneralCategory::ModifierLetter
-            | GeneralCategory::OtherLetter => self.letters += 1,
+            | GeneralCategory::OtherLetter => {
+                self.letters += 1;
+                return true;
+            }
             GeneralCategory::DecimalNumber
             | GeneralCategory::LetterNumber
             | GeneralCategory::OtherNumber => {
@@ -298,11 +329,22 @@ impl<'w> Pass<'w> {
             GeneralCategory::PrivateUse | GeneralCategory::Surrogate => self.private_use += 1,
             _ => {}
         }
+        false
     }
 
-    /// Records a finished word of `line` and says whether it is a URL.
-    fn end_word(&mut self, word: &Word, line: &str) -> bool {
+    /// Ends a span at a sentence terminal, counting it when it is long
+    /// enough to be a sentence.
+    fn end_sentence(&mut self, span_letters: &mut usize) {
+        if *span_letters >= SENTENCE_LETTERS {
+            self.sentence_letters += *span_letters;
+        }
+        *span_letters = 0;
+    }
+
+    /// Records a finished word of `line` and what it tells of the line.
+    fn end_word(&mut self, word: &Word, line: &str, facts: &mut LineFacts) {
         let text = line.get(word.start..word.end).unwrap_or_default();
+        self.words += 1;
         self.word_chars += word.chars;
         self.longest_word = self.longest_word.max(word.chars);
         if word.chars >= LONG_WORD {
@@ -318,18 +360,19 @@ impl<'w> Pass<'w> {
             text.starts_with("http://") || text.starts_with("https://") || text.starts_with("www.");
         if is_url {
             self.url_chars += word.chars;
+        } else {
+            facts.file |= is_file_name(text);
+            facts.date |= is_date(text);
         }
-        let hash = hash_folded(text);
-        self.workspace.distinct_words.insert(hash);
-        self.workspace.word_hashes.push(hash);
-        self.workspace
-            .word_lens
-            .push(u32::try_from(word.chars).unwrap_or(u32::MAX));
-        is_url
+        facts.words += 1;
+        if facts.words == 1 {
+            facts.first_word_is_url = is_url;
+        }
+        self.workspace.distinct_words.insert(hash_folded(text));
     }
 
     fn finish(self, signals: &mut Signals) {
-        let words = self.workspace.word_hashes.len();
+        let words = self.words;
         let chars = self.chars;
         let nonblank = self.nonblank;
         let values = [
@@ -337,6 +380,12 @@ impl<'w> Pass<'w> {
             (Signal::words, count(words)),
             (Signal::lines, count(self.lines)),
             (Signal::nonblank_lines, count(nonblank)),
+            (Signal::letters, count(self.letters)),
+            (Signal::sentence_letters, count(self.sentence_letters)),
+            (
+                Signal::sentence_letter_share,
+                ratio(self.sentence_letters, self.letters),
+            ),
             (Signal::letter_share, ratio(self.letters, chars)),
             (Signal::digit_share, ratio(self.digits, chars)),
             (Signal::punct_share, ratio(self.punct, chars)),
@@ -375,6 +424,10 @@ impl<'w> Pass<'w> {
             ),
             (Signal::pipe_line_share, ratio(self.pipe_lines, nonblank)),
             (Signal::url_line_share, ratio(self.url_lines, nonblank)),
+            (
+                Signal::listing_line_share,
+                ratio(self.listing_lines, nonblank),
+            ),
             (
                 Signal::dup_line_char_share,
                 ratio(self.dup_line_chars, self.nonblank_chars),
@@ -442,66 +495,149 @@ impl Word {
     }
 }
 
-/// The share of word characters in the most frequent repeated `n`-gram,
-/// counting every occurrence.
-fn top_gram_share(workspace: &mut Workspace, n: usize, total: u64) -> f64 {
-    workspace.gram_counts.clear();
-    let mut best: Option<(u32, usize)> = None;
-    for (start, window) in workspace.word_hashes.windows(n).enumerate() {
-        let seen = workspace.gram_counts.entry(combine(window)).or_insert(0);
-        *seen += 1;
-        if *seen > 1 && best.is_none_or(|(count, _)| *seen > count) {
-            best = Some((*seen, start));
-        }
-    }
-    let Some((count, start)) = best else {
-        return 0.0;
-    };
-    let gram_chars: u64 = workspace
-        .word_lens
-        .get(start..start + n)
-        .unwrap_or_default()
-        .iter()
-        .map(|&len| u64::from(len))
-        .sum();
-    share(gram_chars * u64::from(count), total)
+/// What the characters and words of a line tell of it.
+#[derive(Default)]
+struct LineFacts {
+    digits: usize,
+    pipes: usize,
+    words: usize,
+    first_word_is_url: bool,
+    /// Whether a word is a file or directory name.
+    file: bool,
+    /// Whether a word is a date.
+    date: bool,
 }
 
-/// The share of word characters covered by `n`-grams that occur more than
-/// once.
-fn dup_gram_share(workspace: &mut Workspace, n: usize, total: u64) -> f64 {
-    workspace.gram_counts.clear();
-    for window in workspace.word_hashes.windows(n) {
-        *workspace.gram_counts.entry(combine(window)).or_insert(0) += 1;
+/// Whether `word` looks like a file name with an extension, such as
+/// `data.csv`, or a directory name, such as `docs/`.
+fn is_file_name(word: &str) -> bool {
+    if let Some(name) = word.strip_suffix('/') {
+        return !name.is_empty() && !name.contains('/');
     }
-    workspace.covered.clear();
-    workspace.covered.resize(workspace.word_hashes.len(), false);
-    for (start, window) in workspace.word_hashes.windows(n).enumerate() {
-        if workspace
-            .gram_counts
-            .get(&combine(window))
-            .is_some_and(|&count| count > 1)
-            && let Some(span) = workspace.covered.get_mut(start..start + n)
+    let Some((name, extension)) = word.rsplit_once('.') else {
+        return false;
+    };
+    !name.is_empty()
+        && (1..=5).contains(&extension.len())
+        && extension.bytes().all(|b| b.is_ascii_alphanumeric())
+        && extension.bytes().any(|b| b.is_ascii_alphabetic())
+}
+
+/// Whether `word` looks like a date: digits, and maybe a month name,
+/// in at least three groups split by `-`, `/` or `.`, with a four-digit
+/// year, such as `2019-03-04`, `04.03.2019` or `04-Mar-2019`.
+fn is_date(word: &str) -> bool {
+    let groups = word.split(['-', '/', '.']);
+    let mut count = 0;
+    let mut year = false;
+    for group in groups {
+        count += 1;
+        if group.is_empty() || group.len() > 4 || !group.bytes().all(|b| b.is_ascii_alphanumeric())
+        {
+            return false;
+        }
+        year |= group.len() == 4 && group.bytes().all(|b| b.is_ascii_digit());
+    }
+    count == 3 && year
+}
+
+/// Whether `ch` has the Unicode `Sentence_Terminal` property.
+fn is_sentence_terminal(ch: char) -> bool {
+    if ch.is_ascii() {
+        return matches!(ch, '.' | '!' | '?');
+    }
+    SENTENCE_TERMINALS
+        .binary_search_by(|&(first, last)| {
+            if last < ch {
+                std::cmp::Ordering::Less
+            } else if first > ch {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        })
+        .is_ok()
+}
+
+/// Whether `ch` closes a quotation or bracket.
+fn is_closing(ch: char) -> bool {
+    if ch.is_ascii() {
+        return matches!(ch, '"' | '\'' | ')' | ']' | '}');
+    }
+    matches!(
+        get_general_category(ch),
+        GeneralCategory::ClosePunctuation | GeneralCategory::FinalPunctuation
+    )
+}
+
+/// Writes `text` into `folded` as code points, folded to lower case, with
+/// each run of whitespace as one space.
+fn fold(text: &str, folded: &mut Vec<u32>) {
+    folded.clear();
+    let mut space = false;
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            space = true;
+            continue;
+        }
+        if space && !folded.is_empty() {
+            folded.push(u32::from(' '));
+        }
+        space = false;
+        if ch.is_ascii() {
+            folded.push(u32::from(ch.to_ascii_lowercase()));
+        } else {
+            folded.extend(ch.to_lowercase().map(u32::from));
+        }
+    }
+}
+
+/// The share of the folded text covered by `length`-character spans that
+/// occur more than once. Spans are hashed with a rolling hash, and one in
+/// [`SPAN_SAMPLING`] is kept, chosen by its hash.
+fn dup_span_share(workspace: &mut Workspace, length: usize) -> f64 {
+    const BASE: u64 = 0x100_0000_01b3;
+    let Workspace {
+        folded,
+        spans,
+        span_counts,
+        covered,
+        ..
+    } = workspace;
+    spans.clear();
+    span_counts.clear();
+    if folded.len() < length {
+        return 0.0;
+    }
+    let mut top = 1u64;
+    for _ in 1..length {
+        top = top.wrapping_mul(BASE);
+    }
+    let mut hash = 0u64;
+    for (end, &ch) in folded.iter().enumerate() {
+        if end >= length {
+            let gone = folded.get(end - length).copied().unwrap_or(0);
+            hash = hash.wrapping_sub(u64::from(gone).wrapping_mul(top));
+        }
+        hash = hash.wrapping_mul(BASE).wrapping_add(u64::from(ch));
+        if end + 1 >= length {
+            let mixed = hash.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            if (mixed >> 32).is_multiple_of(SPAN_SAMPLING) {
+                spans.push((mixed, end + 1 - length));
+                *span_counts.entry(mixed).or_insert(0) += 1;
+            }
+        }
+    }
+    covered.clear();
+    covered.resize(folded.len(), false);
+    for &(hash, start) in spans.iter() {
+        if span_counts.get(&hash).is_some_and(|&count| count > 1)
+            && let Some(span) = covered.get_mut(start..start + length)
         {
             span.fill(true);
         }
     }
-    let covered: u64 = workspace
-        .covered
-        .iter()
-        .zip(&workspace.word_lens)
-        .filter(|(covered, _)| **covered)
-        .map(|(_, &len)| u64::from(len))
-        .sum();
-    share(covered, total)
-}
-
-fn combine(words: &[u64]) -> u64 {
-    let mut hasher = FxHasher::default();
-    for &word in words {
-        hasher.write_u64(word);
-    }
-    hasher.finish()
+    ratio(covered.iter().filter(|&&c| c).count(), folded.len())
 }
 
 fn hash_str(text: &str) -> u64 {
@@ -545,5 +681,82 @@ fn share(part: u64, whole: u64) -> f64 {
         0.0
     } else {
         part as f64 / whole as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn measure(text: &str) -> Signals {
+        let meter = Meter::new();
+        let mut workspace = Workspace::new();
+        let mut signals = Signals::default();
+        meter.first_tier(text, &mut workspace, &mut signals);
+        Meter::second_tier(text, &mut workspace, &mut signals);
+        signals
+    }
+
+    #[test]
+    fn finds_sentences_in_every_script() {
+        for text in [
+            "The committee approved the budget.",
+            "委員会は本日の会合で来年度の予算案を全会一致で承認した。",
+            "समिति ने आज की बैठक में अगले वर्ष का बजट स्वीकार किया।",
+            "کمیٹی نے آج کے اجلاس میں اگلے سال کا بجٹ منظور کیا۔",
+        ] {
+            let signals = measure(text);
+            assert!(signals.get(Signal::sentence_letters) >= 15.0, "{text}");
+            assert!(
+                (signals.get(Signal::terminal_punct_line_share) - 1.0).abs() < 1e-9,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn titles_and_short_items_are_not_sentences() {
+        for text in [
+            "Home\nAbout us\nContact",
+            "Annual Report 2019",
+            "Login.",
+            "Version 3.5 of U.S. law",
+        ] {
+            assert!(measure(text).get(Signal::sentence_letters) < 1.0, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_full_stop_inside_a_number_does_not_end_a_sentence() {
+        // One span: the full stop of `3.5` does not split it.
+        let signals = measure("The new release raises the limit to 3.5 megabytes.");
+        assert!((signals.get(Signal::sentence_letter_share) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_closing_quote_after_the_terminal_still_ends_the_line() {
+        assert!(
+            (measure("He said “we are done.”").get(Signal::terminal_punct_line_share) - 1.0).abs()
+                < 1e-9
+        );
+    }
+
+    #[test]
+    fn finds_listing_lines() {
+        let listing = "Name Last modified Size\nreadme.txt 2019-03-04 12:10 1.2K\ndocs/ 04-Mar-2019 08:00 -\nIndex";
+        assert!((measure(listing).get(Signal::listing_line_share) - 0.5).abs() < 1e-9);
+        assert!(measure("Version 1.2.3 shipped on 2019.").get(Signal::listing_line_share) < 1e-9);
+    }
+
+    #[test]
+    fn repeated_spans_in_any_script() {
+        let unique = measure(
+            "Every sentence here is different from the one that came before it, word by word.",
+        );
+        assert!(unique.get(Signal::dup_20char_share) < 1e-9);
+        let english = measure(&"cheap flights to paris today ".repeat(10));
+        assert!(english.get(Signal::dup_20char_share) > 0.8);
+        let japanese = measure(&"格安航空券を今すぐ予約してください。".repeat(10));
+        assert!(japanese.get(Signal::dup_20char_share) > 0.8);
     }
 }

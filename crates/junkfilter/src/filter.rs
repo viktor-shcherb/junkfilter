@@ -49,7 +49,7 @@ impl Filter {
         let mut second_done = false;
         for rule in &self.rules {
             if rule.tier() == Tier::Second && !second_done {
-                Meter::second_tier(workspace, &mut signals);
+                Meter::second_tier(text, workspace, &mut signals);
                 second_done = true;
             }
             if rule.fires(&signals) {
@@ -65,7 +65,7 @@ impl Filter {
         let mut signals = Signals::default();
         self.meter.first_tier(text, workspace, &mut signals);
         if self.second_tier {
-            Meter::second_tier(workspace, &mut signals);
+            Meter::second_tier(text, workspace, &mut signals);
         }
         self.rules
             .iter()
@@ -99,7 +99,7 @@ impl Measurer {
     pub fn measure(&self, text: &str, workspace: &mut Workspace) -> Signals {
         let mut signals = Signals::default();
         self.meter.first_tier(text, workspace, &mut signals);
-        Meter::second_tier(workspace, &mut signals);
+        Meter::second_tier(text, workspace, &mut signals);
         signals
     }
 }
@@ -116,7 +116,7 @@ mod tests {
 
         [[rules]]
         name = "repeated"
-        when = ["dup_5gram_char_share > 0.8"]
+        when = ["dup_50char_share > 0.8"]
 
         [[rules]]
         name = "index"
