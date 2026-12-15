@@ -22,6 +22,37 @@ and evaluated on its own.
 junkfilter is a Python package with its core written in Rust. It is
 under development and has no release yet.
 
+## Usage
+
+A filter is built from a rule set in TOML. A rule fires when all its
+conditions on the document's signals hold, and a document is junk when
+any rule fires:
+
+```python
+import junkfilter
+
+flt = junkfilter.Filter("""
+[[rules]]
+name = "file-index"
+when = ["phrase_index_of >= 1"]
+
+[[rules]]
+name = "encoded-blob"
+when = ["base64_share > 0.5"]
+""")
+
+flt.check(texts)    # [False, True, ...]: junk or not, per document
+flt.explain(texts)  # [[], ["file-index"], ...]: every rule that fires
+```
+
+Every call takes a batch of documents and processes it with the GIL
+released, so batches of a few thousand documents give the best
+throughput. Calls on several threads run in parallel.
+
+`junkfilter.measure(texts)` returns every signal of every document, as
+a dict from signal name to an `array.array` of doubles, for choosing
+rules and thresholds; `junkfilter.signal_names()` lists the signals.
+
 ## License
 
 junkfilter is released under the [MIT License](LICENSE).
