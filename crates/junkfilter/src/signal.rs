@@ -132,8 +132,9 @@ signals! {
         /// Share of characters in words of 40 or more characters drawn
         /// only from the base64 and base64url alphabets.
         base64_share,
-        /// Share of characters in words that start with `http://`,
-        /// `https://` or `www.`.
+        /// Share of characters in web addresses: words that start with
+        /// `http://`, `https://` or `www.` in any case, or host names such
+        /// as `example.com`.
         url_share,
         /// Distinct words, ignoring case, per word.
         unique_word_ratio,
@@ -154,7 +155,7 @@ signals! {
         bullet_line_share,
         /// Share of nonblank lines with two or more `|` characters.
         pipe_line_share,
-        /// Share of nonblank lines that are a single URL.
+        /// Share of nonblank lines that are a single web address.
         url_line_share,
         /// Share of nonblank lines that list a file: a file or directory
         /// name, such as `data.csv` or `docs/`, and a date such as

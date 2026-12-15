@@ -408,8 +408,7 @@ impl<'w> Pass<'w> {
         if word.letters > 0 {
             self.alpha_words += 1;
         }
-        let is_url =
-            text.starts_with("http://") || text.starts_with("https://") || text.starts_with("www.");
+        let is_url = is_url(text);
         if is_url {
             self.url_chars += word.chars;
         } else {
@@ -613,6 +612,49 @@ fn is_field_line(line: &str) -> bool {
         && !label.ends_with(|c: char| c.is_ascii_digit())
         && !value.starts_with("//")
         && !value.trim().is_empty()
+}
+
+/// Whether `word` is a web address: it starts with `http://`, `https://`
+/// or `www.` in any case, or is a host name such as `example.com`.
+fn is_url(word: &str) -> bool {
+    let starts = |prefix: &str| {
+        word.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    };
+    word.contains('.')
+        && (starts("http://") || starts("https://") || starts("www.") || is_host(word))
+}
+
+/// Common top-level domains, lower case.
+const TOP_LEVEL_DOMAINS: &[&str] = &[
+    "app", "asia", "au", "bet", "biz", "br", "ca", "cc", "cf", "club", "cn", "co", "com", "de",
+    "es", "eu", "fr", "ga", "gq", "in", "info", "io", "it", "jp", "kr", "me", "ml", "mobi", "name",
+    "net", "nl", "online", "org", "pl", "pro", "ru", "shop", "site", "tk", "top", "tv", "uk", "us",
+    "vip", "win", "xyz",
+];
+
+/// Whether `word`, up to a path and without trailing punctuation, is a host
+/// name: two or more labels of ASCII letters, digits and `-` that end in a
+/// common top-level domain, such as `example.com` or `NEWS.SITE.CN/a`.
+fn is_host(word: &str) -> bool {
+    let host = word
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ',', ';', ':', '!', '?', ')']);
+    let Some((name, top)) = host.rsplit_once('.') else {
+        return false;
+    };
+    !name.is_empty()
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        && TOP_LEVEL_DOMAINS
+            .iter()
+            .any(|domain| domain.eq_ignore_ascii_case(top))
 }
 
 /// Whether `word` looks like a bare file name with an extension, such as
@@ -901,5 +943,13 @@ mod tests {
         assert!((chinese.get(Signal::letter_share) - 5.0 / 6.0).abs() < 1e-9);
         let korean = measure("위원회");
         assert!((korean.get(Signal::letters) - 6.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn finds_web_addresses_in_any_case() {
+        let hosts = measure("WWW.1234AB.COM\n5678cd.net\nexample.org/page\nNode.js");
+        assert!((hosts.get(Signal::url_line_share) - 0.75).abs() < 1e-9);
+        let prose = measure("Built with Node.js, it ran on 3.5 GHz.");
+        assert!(prose.get(Signal::url_share) < 1e-9);
     }
 }
