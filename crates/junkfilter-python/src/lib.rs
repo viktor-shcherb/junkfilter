@@ -59,7 +59,7 @@ fn run<T: Send>(
     })
 }
 
-/// A junk filter built from a TOML rule set.
+/// A junk filter built from a TOML rule set, by default `DEFAULT_RULES`.
 #[pyclass(frozen, module = "junkfilter")]
 struct Filter {
     engine: Engine,
@@ -68,6 +68,7 @@ struct Filter {
 #[pymethods]
 impl Filter {
     #[new]
+    #[pyo3(signature = (rules = junkfilter::DEFAULT_RULES))]
     fn new(rules: &str) -> PyResult<Filter> {
         Engine::new(rules)
             .map(|engine| Filter { engine })
@@ -154,6 +155,7 @@ fn signal_names() -> Vec<&'static str> {
 #[pymodule(name = "_junkfilter")]
 fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", junkfilter::VERSION)?;
+    module.add("DEFAULT_RULES", junkfilter::DEFAULT_RULES)?;
     module.add_class::<Filter>()?;
     module.add_function(wrap_pyfunction!(measure, module)?)?;
     module.add_function(wrap_pyfunction!(signal_names, module)?)?;

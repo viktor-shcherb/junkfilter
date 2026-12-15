@@ -201,4 +201,21 @@ mod tests {
         );
         assert_eq!(measurer.measure("one two three", &mut workspace), first);
     }
+
+    #[test]
+    fn default_rules_remove_domain_lists_and_keep_prose() {
+        let filter = Filter::new(crate::DEFAULT_RULES).unwrap();
+        let mut workspace = Workspace::new();
+        let domains = (0..200)
+            .map(|i| format!("WWW.{}{}AB.COM", i * 37 % 1000, ["X", "QQ", "ZY"][i % 3]))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(filter.check(&domains, &mut workspace));
+        let prose = "The committee met on Tuesday to review the budget for the coming year. \
+            After a long discussion it approved two proposals, one for the library and one for \
+            the school, and asked the treasurer to report on both in the spring.\n\n\
+            Members also heard from residents about the new bus timetable, which many said \
+            had made their journeys to work longer since it began in March.";
+        assert_eq!(filter.explain(prose, &mut workspace), Vec::<usize>::new());
+    }
 }

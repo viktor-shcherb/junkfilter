@@ -24,7 +24,19 @@ under development and has no release yet.
 
 ## Usage
 
-A filter is built from a rule set in TOML. A rule fires when all its
+The default filter applies a rule set tuned for high precision on web
+text in many languages:
+
+```python
+import junkfilter
+
+flt = junkfilter.Filter()
+flt.check(texts)    # [False, True, ...]: junk or not, per document
+flt.explain(texts)  # [[], ["web-address-lines"], ...]: every rule that fires
+```
+
+`junkfilter.DEFAULT_RULES` holds that rule set. A filter can also be
+built from your own rule set in TOML. A rule fires when all its
 conditions on the document's signals hold, and a document is junk when
 any rule fires:
 
@@ -41,8 +53,8 @@ name = "encoded-blob"
 when = ["base64_share > 0.5"]
 """)
 
-flt.check(texts)    # [False, True, ...]: junk or not, per document
-flt.explain(texts)  # [[], ["file-index"], ...]: every rule that fires
+flt.check(texts)
+flt.explain(texts)  # [[], ["file-index"], ...]
 ```
 
 Every call takes a batch of documents and processes it with the GIL

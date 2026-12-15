@@ -5,6 +5,8 @@ released::
 
     import junkfilter
 
+    junkfilter.Filter().check(texts)  # the default rules
+
     flt = junkfilter.Filter('''
         [[rules]]
         name = "file-index"
@@ -15,6 +17,6 @@ released::
     junkfilter.measure(texts)["words"]  # array('d', [...])
 """
 
-from junkfilter._junkfilter import Filter, __version__, measure, signal_names
+from junkfilter._junkfilter import DEFAULT_RULES, Filter, __version__, measure, signal_names
 
-__all__ = ["Filter", "__version__", "measure", "signal_names"]
+__all__ = ["DEFAULT_RULES", "Filter", "__version__", "measure", "signal_names"]

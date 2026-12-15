@@ -51,3 +51,15 @@ def test_measure_returns_one_column_per_signal():
 def test_surrogates_are_read_as_replacement_characters():
     columns = junkfilter.measure(["a\udcff b"])
     assert columns["replacement_share"][0] > 0
+
+
+def test_default_filter_uses_the_default_rules():
+    domains = "\n".join(f"WWW.{i}AB.COM" for i in range(200))
+    prose = (
+        "The committee met on Tuesday to review the budget for the coming year. After a long "
+        "discussion it approved two proposals, one for the library and one for the school."
+    )
+    flt = junkfilter.Filter()
+    assert flt.rules == junkfilter.Filter(junkfilter.DEFAULT_RULES).rules
+    assert flt.explain([domains, prose])[0][0] == "web-address-lines"
+    assert flt.check([domains, prose]) == [True, False]
