@@ -1,1 +1,1 @@
-Directory-listing lines no longer count DOIs, paths and addresses as file names.
+Directory-listing lines count only bare file and directory names, not DOIs, paths or addresses.
