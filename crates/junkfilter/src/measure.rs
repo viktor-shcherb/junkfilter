@@ -105,7 +105,10 @@ struct Pass<'w> {
     chars: usize,
     lines: usize,
     letters: usize,
+    upper: usize,
+    lower: usize,
     sentence_letters: usize,
+    longest_line_letters: usize,
     digits: usize,
     punct: usize,
     symbols: usize,
@@ -130,6 +133,8 @@ struct Pass<'w> {
     pipe_lines: usize,
     url_lines: usize,
     listing_lines: usize,
+    field_lines: usize,
+    separator_lines: usize,
     dup_line_chars: usize,
 }
 
@@ -142,7 +147,10 @@ impl<'w> Pass<'w> {
             chars: 0,
             lines: 0,
             letters: 0,
+            upper: 0,
+            lower: 0,
             sentence_letters: 0,
+            longest_line_letters: 0,
             digits: 0,
             punct: 0,
             symbols: 0,
@@ -167,6 +175,8 @@ impl<'w> Pass<'w> {
             pipe_lines: 0,
             url_lines: 0,
             listing_lines: 0,
+            field_lines: 0,
+            separator_lines: 0,
             dup_line_chars: 0,
         }
     }
@@ -199,6 +209,7 @@ impl<'w> Pass<'w> {
                 }
             }
             if is_letter {
+                facts.letters += 1;
                 span_letters += 1;
             } else if ch == '.' {
                 pending_stop = true;
@@ -266,6 +277,13 @@ impl<'w> Pass<'w> {
         if facts.file && facts.date {
             self.listing_lines += 1;
         }
+        if is_field_line(trimmed) {
+            self.field_lines += 1;
+        }
+        if facts.separators >= 2 {
+            self.separator_lines += 1;
+        }
+        self.longest_line_letters = self.longest_line_letters.max(facts.letters);
         let seen = self
             .workspace
             .line_counts
@@ -282,8 +300,14 @@ impl<'w> Pass<'w> {
     fn classify(&mut self, ch: char) -> bool {
         if ch.is_ascii() {
             match ch {
-                'a'..='z' | 'A'..='Z' => {
+                'a'..='z' => {
                     self.letters += 1;
+                    self.lower += 1;
+                    return true;
+                }
+                'A'..='Z' => {
+                    self.letters += 1;
+                    self.upper += 1;
                     return true;
                 }
                 '0'..='9' => self.digits += 1,
@@ -298,11 +322,17 @@ impl<'w> Pass<'w> {
             self.replacements += 1;
         }
         match get_general_category(ch) {
-            GeneralCategory::UppercaseLetter
-            | GeneralCategory::LowercaseLetter
-            | GeneralCategory::TitlecaseLetter
-            | GeneralCategory::ModifierLetter
-            | GeneralCategory::OtherLetter => {
+            GeneralCategory::UppercaseLetter | GeneralCategory::TitlecaseLetter => {
+                self.letters += 1;
+                self.upper += 1;
+                return true;
+            }
+            GeneralCategory::LowercaseLetter => {
+                self.letters += 1;
+                self.lower += 1;
+                return true;
+            }
+            GeneralCategory::ModifierLetter | GeneralCategory::OtherLetter => {
                 self.letters += 1;
                 return true;
             }
@@ -365,6 +395,11 @@ impl<'w> Pass<'w> {
             facts.date |= is_date(text);
         }
         facts.words += 1;
+        if word.chars == 1
+            && text.starts_with(['|', '>', '›', '»', '/', '·', '•', '→', '–', '—', '\\'])
+        {
+            facts.separators += 1;
+        }
         if facts.words == 1 {
             facts.first_word_is_url = is_url;
         }
@@ -382,6 +417,14 @@ impl<'w> Pass<'w> {
             (Signal::nonblank_lines, count(nonblank)),
             (Signal::letters, count(self.letters)),
             (Signal::sentence_letters, count(self.sentence_letters)),
+            (
+                Signal::longest_line_letters,
+                count(self.longest_line_letters),
+            ),
+            (
+                Signal::uppercase_share,
+                ratio(self.upper, self.upper + self.lower),
+            ),
             (
                 Signal::sentence_letter_share,
                 ratio(self.sentence_letters, self.letters),
@@ -427,6 +470,11 @@ impl<'w> Pass<'w> {
             (
                 Signal::listing_line_share,
                 ratio(self.listing_lines, nonblank),
+            ),
+            (Signal::field_line_share, ratio(self.field_lines, nonblank)),
+            (
+                Signal::separator_line_share,
+                ratio(self.separator_lines, nonblank),
             ),
             (
                 Signal::dup_line_char_share,
@@ -498,6 +546,9 @@ impl Word {
 /// What the characters and words of a line tell of it.
 #[derive(Default)]
 struct LineFacts {
+    letters: usize,
+    /// Words that are a single separator character.
+    separators: usize,
     digits: usize,
     pipes: usize,
     words: usize,
@@ -506,6 +557,20 @@ struct LineFacts {
     file: bool,
     /// Whether a word is a date.
     date: bool,
+}
+
+/// Whether a trimmed line is shaped `label: value`: a label of at most
+/// 40 characters with a letter, a colon and a value. A colon that starts
+/// `://` belongs to a URL, and one after a digit to a time or ratio.
+fn is_field_line(line: &str) -> bool {
+    let Some((label, value)) = line.split_once([':', '：']) else {
+        return false;
+    };
+    label.chars().count() <= 40
+        && label.chars().any(char::is_alphabetic)
+        && !label.ends_with(|c: char| c.is_ascii_digit())
+        && !value.starts_with("//")
+        && !value.trim().is_empty()
 }
 
 /// Whether `word` looks like a file name with an extension, such as
@@ -758,5 +823,25 @@ mod tests {
         assert!(english.get(Signal::dup_20char_share) > 0.8);
         let japanese = measure(&"格安航空券を今すぐ予約してください。".repeat(10));
         assert!(japanese.get(Signal::dup_20char_share) > 0.8);
+    }
+
+    #[test]
+    fn finds_field_lines_in_any_script() {
+        let record = "Thông tin điểm mỏ\nTên mỏ: Khe Mây\nQuy mô: Đ\n著者：山田太郎\nSee https://example.org\nAt 12:10";
+        assert!((measure(record).get(Signal::field_line_share) - 3.0 / 6.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn finds_separator_lines() {
+        let text =
+            "Home › Docs › Install\nHome | About | Contact\nA well-known – and long – story.";
+        assert!((measure(text).get(Signal::separator_line_share) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn measures_case_and_the_longest_line() {
+        let signals = measure("ANNUAL REPORT\nshort one\n委員会");
+        assert!((signals.get(Signal::uppercase_share) - 12.0 / 20.0).abs() < 1e-9);
+        assert!((signals.get(Signal::longest_line_letters) - 12.0).abs() < 1e-9);
     }
 }

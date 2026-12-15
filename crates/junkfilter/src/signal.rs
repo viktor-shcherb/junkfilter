@@ -98,6 +98,10 @@ signals! {
         sentence_letters,
         /// Share of letters that are in sentences.
         sentence_letter_share,
+        /// Letters in the line with the most letters.
+        longest_line_letters,
+        /// Share of cased letters that are upper case.
+        uppercase_share,
         /// Share of characters that are letters.
         letter_share,
         /// Share of characters that are digits or other numbers.
@@ -155,6 +159,13 @@ signals! {
         /// name, such as `data.csv` or `docs/`, and a date such as
         /// `2019-03-04` or `04-Mar-2019`.
         listing_line_share,
+        /// Share of nonblank lines shaped `label: value`: a label of at
+        /// most 40 characters with a letter, a colon (`:` or `：`) and a
+        /// value. Records and data sheets are made of them.
+        field_line_share,
+        /// Share of nonblank lines with two or more separator words, such
+        /// as the `›` of `Home › Docs › Install` or the `|` of a menu.
+        separator_line_share,
         /// Share of nonblank-line characters in repeats of an earlier line.
         dup_line_char_share,
         /// Share of nonblank-line characters in the most frequent line,
