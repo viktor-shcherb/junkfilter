@@ -129,8 +129,10 @@ signals! {
         mean_word_len,
         /// Share of characters in words of 40 or more characters.
         long_word_share,
-        /// Share of characters in words of 40 or more characters drawn
-        /// only from the base64 and base64url alphabets.
+        /// Share of characters in words of 40 or more characters that read
+        /// as encoded data: only base64 or base64url characters, mixing
+        /// upper and lower case letters with digits, with at most one `-`
+        /// or `_` in ten characters.
         base64_share,
         /// Share of characters in web addresses: words that start with
         /// `http://`, `https://` or `www.` in any case, or host names such
@@ -157,8 +159,9 @@ signals! {
         pipe_line_share,
         /// Share of nonblank lines that are a single web address.
         url_line_share,
-        /// Share of nonblank lines that list a file: a file or directory
-        /// name, such as `data.csv` or `docs/`, and a date such as
+        /// Share of nonblank lines that list a file: a file name with a
+        /// common extension or a directory name, such as `data.csv` or
+        /// `docs/`, and a date such as
         /// `2019-03-04` or `04-Mar-2019`.
         listing_line_share,
         /// Share of nonblank lines that are known boilerplate: interface

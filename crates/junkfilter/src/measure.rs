@@ -401,7 +401,7 @@ impl<'w> Pass<'w> {
         self.longest_word = self.longest_word.max(word.chars);
         if word.chars >= LONG_WORD {
             self.long_word_chars += word.chars;
-            if word.base64 {
+            if word.is_encoded() {
                 self.base64_chars += word.chars;
             }
         }
@@ -536,14 +536,20 @@ impl<'w> Pass<'w> {
     }
 }
 
-/// A word being read: its byte span in the line, characters, letters and
-/// whether every character so far is in the base64 alphabets.
+/// A word being read: its byte span in the line, characters, letters,
+/// whether every character so far is in the base64 alphabets, and its
+/// counts of ASCII upper case letters, lower case letters, digits and the
+/// separators `-` and `_`.
 struct Word {
     start: usize,
     end: usize,
     chars: usize,
     letters: usize,
     base64: bool,
+    upper: usize,
+    lower: usize,
+    digits: usize,
+    separators: usize,
 }
 
 impl Default for Word {
@@ -554,6 +560,10 @@ impl Default for Word {
             chars: 0,
             letters: 0,
             base64: true,
+            upper: 0,
+            lower: 0,
+            digits: 0,
+            separators: 0,
         }
     }
 }
@@ -569,6 +579,25 @@ impl Word {
             self.letters += 1;
         }
         self.base64 &= ch.is_ascii_alphanumeric() || matches!(ch, '+' | '/' | '=' | '_' | '-');
+        match ch {
+            'A'..='Z' => self.upper += 1,
+            'a'..='z' => self.lower += 1,
+            '0'..='9' => self.digits += 1,
+            '-' | '_' => self.separators += 1,
+            _ => {}
+        }
+    }
+
+    /// Whether the word reads as encoded data: only base64 characters,
+    /// mixing upper and lower case letters with digits, and at most one
+    /// `-` or `_` in ten characters. Separator rules, slugs, identifiers
+    /// and long words do not.
+    fn is_encoded(&self) -> bool {
+        self.base64
+            && self.upper > 0
+            && self.lower > 0
+            && self.digits > 0
+            && 10 * self.separators <= self.chars
     }
 }
 
@@ -657,22 +686,38 @@ fn is_host(word: &str) -> bool {
             .any(|domain| domain.eq_ignore_ascii_case(top))
 }
 
-/// Whether `word` looks like a bare file name with an extension, such as
-/// `data.csv`, or a directory name, such as `docs/`.
+/// Common file extensions, lower case.
+const FILE_EXTENSIONS: &[&str] = &[
+    "7z", "apk", "asp", "aspx", "avi", "bak", "bin", "bmp", "bz2", "c", "cfg", "conf", "cpp",
+    "css", "csv", "dat", "db", "deb", "dll", "dmg", "doc", "docx", "eps", "epub", "exe", "flac",
+    "flv", "gif", "gz", "h", "htm", "html", "img", "ini", "iso", "jar", "java", "jpeg", "jpg",
+    "js", "json", "jsp", "log", "m4a", "md", "mkv", "mov", "mp3", "mp4", "mpg", "msi", "odp",
+    "ods", "odt", "ogg", "pdf", "php", "pl", "png", "ppt", "pptx", "ps", "psd", "py", "rar", "rb",
+    "rpm", "rtf", "sh", "sql", "svg", "swf", "tar", "tex", "tgz", "tif", "tiff", "tmp", "torrent",
+    "txt", "wav", "webm", "webp", "wma", "wmv", "xls", "xlsx", "xml", "xz", "yaml", "yml", "zip",
+];
+
+/// Whether `word` looks like a bare file name with a common extension, such
+/// as `data.csv`, or a directory name, such as `docs/`. Abbreviations such
+/// as `D.Lgs` and host names such as `example.org` are not.
 fn is_file_name(word: &str) -> bool {
     if let Some(name) = word.strip_suffix('/') {
-        return !name.is_empty() && !name.contains('/');
+        return name.chars().count() >= 2
+            && name
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '-' | '_' | '.'))
+            && name.chars().any(char::is_alphabetic);
     }
     let Some((name, extension)) = word.rsplit_once('.') else {
         return false;
     };
     // A path, DOI, address or query, such as `doi.org/10.1016/j.cell`, is
     // not a listed file.
-    !name.is_empty()
+    name.chars().any(char::is_alphanumeric)
         && !name.contains(['/', ':', '=', '?', '@'])
-        && (1..=5).contains(&extension.len())
-        && extension.bytes().all(|b| b.is_ascii_alphanumeric())
-        && extension.bytes().any(|b| b.is_ascii_alphabetic())
+        && FILE_EXTENSIONS
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(extension))
 }
 
 /// Whether `word` looks like a date: digits, and maybe a month name,
@@ -900,6 +945,28 @@ mod tests {
         assert!(measure("Version 1.2.3 shipped on 2019.").get(Signal::listing_line_share) < 1e-9);
         let reference = "Smith J. Cells. doi.org/10.1016/j.cell 2019-03-04\nJones K. https://x.org/a.pdf 2020-01-02";
         assert!(measure(reference).get(Signal::listing_line_share) < 1e-9);
+    }
+
+    #[test]
+    fn abbreviations_and_hosts_are_not_listed_files() {
+        let court = "Sentenza dott.ssa Rossi 28.08.1997 D.LGS 165\nSb.NS 3/1998 14.05.1998 P.IVA\nwww.comune.it 2019-03-04 C/ 1/";
+        assert!(measure(court).get(Signal::listing_line_share) < 1e-9);
+        let files = "IMG_0042.JPG 2019-03-04\nreport-2020.pdf 2020-01-02";
+        assert!((measure(files).get(Signal::listing_line_share) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_mixed_base64_words_read_as_encoded() {
+        let blob = "iQEVAwUBNcXksFtyvjBngdwTAQEWvwgAro4MSqSpYU1I7doTLWtk1G8e+W6tpyZV";
+        assert!(measure(blob).get(Signal::base64_share) > 0.99);
+        for word in [
+            "------------------------------------------------------------",
+            "Sweetheart-Long-Gold-Sequin-Celebrity-Dresses-with-Train-2895-b-1-1378820180",
+            "HKEY_LOCAL_MACHINESYSTEMCurrentControlSetControlStorageDevicePolicies",
+            "Taumatawhakatangihangakoauauotamateaturipukakapikimaungahoronukupokaiwhenuakitanatahu",
+        ] {
+            assert!(measure(word).get(Signal::base64_share) < 1e-9, "{word}");
+        }
     }
 
     #[test]
