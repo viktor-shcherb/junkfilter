@@ -1,11 +1,11 @@
 //! Measures the engine's single-core throughput on a file of documents.
 //!
-//! Usage: `throughput DOCUMENTS.jsonl [RULES.toml]`
+//! Usage: `throughput DOCUMENTS.jsonl [CONFIG.toml]`
 //!
 //! Each line of the documents file is a JSON object with a `text` field.
 //! The documents are loaded into memory first, so the timings cover the
-//! engine only. The tool times `measure` (every signal), and with a rule
-//! set also `check` and `explain`, each over the whole file on one thread,
+//! engine only. The tool times `measure` (every signal), and with a filter
+//! configuration also `check` and `explain`, each over the whole file on one thread,
 //! and prints documents and megabytes per second and the share of
 //! documents found junk.
 
@@ -37,7 +37,7 @@ fn run() -> Result<String, String> {
     let mut args = std::env::args().skip(1);
     let documents = args
         .next()
-        .ok_or("usage: throughput DOCUMENTS.jsonl [RULES.toml]")?;
+        .ok_or("usage: throughput DOCUMENTS.jsonl [CONFIG.toml]")?;
     let texts = load(&documents)?;
     let bytes: usize = texts.iter().map(String::len).sum();
     let mut report = format!("{} documents, {:.1} MB\n", texts.len(), megabytes(bytes));
@@ -51,10 +51,9 @@ fn run() -> Result<String, String> {
     });
     report += &line("measure", texts.len(), bytes, seconds, None);
 
-    if let Some(rules) = args.next() {
-        let config =
-            std::fs::read_to_string(&rules).map_err(|error| format!("{rules}: {error}"))?;
-        let filter = Filter::new(&config).map_err(|error| format!("{rules}: {error}"))?;
+    if let Some(path) = args.next() {
+        let config = std::fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
+        let filter = Filter::new(&config).map_err(|error| format!("{path}: {error}"))?;
         let mut junk = 0;
         let seconds = time(|| {
             junk = texts
@@ -67,7 +66,7 @@ fn run() -> Result<String, String> {
         let seconds = time(|| {
             junk = texts
                 .iter()
-                .filter(|text| !filter.explain(text, &mut workspace).is_empty())
+                .filter(|text| filter.explain(text, &mut workspace).junk)
                 .count();
         });
         report += &line("explain", texts.len(), bytes, seconds, Some(junk));

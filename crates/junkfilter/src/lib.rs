@@ -34,18 +34,20 @@
 mod boilerplate;
 mod filter;
 mod measure;
+mod model;
 mod phrase;
 mod rule;
 mod sentence_terminal;
 mod signal;
 
-pub use filter::{Filter, Measurer};
+pub use filter::{Explanation, Filter, Measurer};
 
 /// The default rule set, in the TOML format of [`Filter::new`]. Its
 /// thresholds were tuned on judge-labelled web text in many languages for
 /// high precision.
 pub const DEFAULT_RULES: &str = include_str!("../data/rules.toml");
 pub use measure::Workspace;
+pub use model::Model;
 pub use rule::{Condition, ConfigError, Op, Rule};
 pub use signal::{Signal, Signals, Tier};
 

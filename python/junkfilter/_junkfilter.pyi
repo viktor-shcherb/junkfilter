@@ -6,21 +6,31 @@ DEFAULT_RULES: str
 """The default rule set in TOML, tuned for high precision."""
 
 class Filter:
-    """A junk filter built from a TOML rule set.
+    """A junk filter built from a TOML configuration of rules and a model.
 
     A rule has a name and conditions on signals, all of which must hold
-    for it to fire; a document is junk when any rule fires. Without
-    rules, the filter uses `DEFAULT_RULES`.
+    for it to fire. A model is a set of boosted trees whose score is
+    compared with the threshold of a source family. A document is junk
+    when any rule fires or the score reaches the threshold. Without a
+    configuration, the filter uses `DEFAULT_RULES`; without a family, the
+    model's default family.
     """
 
-    def __init__(self, rules: str = ...) -> None: ...
+    def __init__(self, config: str = ..., family: str | None = None) -> None: ...
     @property
     def rules(self) -> list[str]:
         """The names of the enabled rules, in evaluation order."""
+    @property
+    def family(self) -> str | None:
+        """The source family whose model threshold decides, or None without a model."""
     def check(self, texts: Iterable[str]) -> list[bool]:
         """Whether each document is junk."""
     def explain(self, texts: Iterable[str]) -> list[list[str]]:
-        """The names of every rule that fires for each document."""
+        """The names of every rule that fires for each document, then `model` if the model fires."""
+    def score(self, texts: Iterable[str]) -> list[float]:
+        """The model's score of each document."""
+    def leaves(self, texts: Iterable[str]) -> list[list[int]]:
+        """The leaf, within its tree, that each tree of the model reaches for each document."""
 
 def measure(texts: Iterable[str]) -> dict[str, array[float]]:
     """Every signal of each document: signal name to one double per document."""

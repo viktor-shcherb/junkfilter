@@ -57,6 +57,18 @@ flt.check(texts)
 flt.explain(texts)  # [[], ["file-index"], ...]
 ```
 
+A configuration can also hold a `[model]` table: boosted trees over the
+signals, with a score threshold for each source family. A document is
+then junk when a rule fires or its score reaches the threshold of the
+filter's family. `tools/export_trees.py` writes a trained scikit-learn
+`HistGradientBoostingClassifier` in this format.
+
+```python
+flt = junkfilter.Filter(config, family="pdf")
+flt.score(texts)    # [0.02, 0.97, ...]
+flt.explain(texts)  # [[], ["model"], ...]
+```
+
 Every call takes a batch of documents and processes it with the GIL
 released, so batches of a few thousand documents give the best
 throughput. Calls on several threads run in parallel.

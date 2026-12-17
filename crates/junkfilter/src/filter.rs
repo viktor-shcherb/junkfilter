@@ -1,39 +1,90 @@
-//! The filter: rules evaluated on measured signals.
+//! The filter: rules and a model evaluated on measured signals.
 
 use crate::measure::{Meter, Workspace};
-use crate::rule::{ConfigError, Rule, parse_rules};
-use crate::signal::{Signals, Tier};
+use crate::model::Model;
+use crate::rule::{ConfigError, Rule, parse_config};
+use crate::signal::{Signal, Signals, Tier};
 
-/// A junk filter: a rule set and the means to measure documents.
+/// A junk filter: rules, a model, and the means to measure documents.
 ///
-/// A document is junk when any rule fires. Filters are immutable and can
+/// A document is junk when any rule fires or the model's score reaches the
+/// threshold of the filter's source family. Filters are immutable and can
 /// be shared between threads; each thread brings its own [`Workspace`].
 pub struct Filter {
     meter: Meter,
     rules: Vec<Rule>,
-    /// Whether any rule needs the second tier.
-    second_tier: bool,
+    model: Option<Model>,
+}
+
+/// Why a filter decided as it did for one document.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Explanation {
+    /// The indexes, in [`Filter::rules`], of every rule that fires.
+    pub rules: Vec<usize>,
+    /// The model's score, when the filter has a model.
+    pub score: Option<f64>,
+    /// The index within its tree of the leaf each tree of the model reaches.
+    pub leaves: Vec<u32>,
+    /// Whether the document is junk.
+    pub junk: bool,
+}
+
+/// The signals of one document, measuring the second tier on first use.
+struct Lazy<'a> {
+    text: &'a str,
+    workspace: &'a mut Workspace,
+    signals: Signals,
+    second_done: bool,
+}
+
+impl Lazy<'_> {
+    fn ensure(&mut self, tier: Tier) -> &Signals {
+        if tier == Tier::Second && !self.second_done {
+            Meter::second_tier(self.text, self.workspace, &mut self.signals);
+            self.second_done = true;
+        }
+        &self.signals
+    }
+
+    fn get(&mut self, signal: Signal) -> f64 {
+        self.ensure(signal.tier()).get(signal)
+    }
 }
 
 impl Filter {
-    /// A filter with the enabled rules of a TOML rule set.
+    /// A filter with the enabled rules and the model of a TOML
+    /// configuration, deciding with the model's default family.
     ///
     /// # Errors
     ///
     /// When the TOML is invalid, a rule names an unknown signal or
     /// operator, a threshold is not a finite number, a rule has no
-    /// condition, or two rules share a name.
+    /// condition, two rules share a name, or the model is malformed.
     pub fn new(config: &str) -> Result<Filter, ConfigError> {
-        let mut rules = parse_rules(config)?;
+        let (mut rules, model) = parse_config(config)?;
         // First-tier rules come first, so that `check` can stop before the
         // second tier runs.
         rules.sort_by_key(Rule::tier);
-        let second_tier = rules.iter().any(|rule| rule.tier() == Tier::Second);
         Ok(Filter {
             meter: Meter::new(),
             rules,
-            second_tier,
+            model,
         })
+    }
+
+    /// The filter deciding with the model's threshold for `family`.
+    ///
+    /// # Errors
+    ///
+    /// When the filter has no model or the model has no threshold for
+    /// `family`.
+    pub fn with_family(mut self, family: &str) -> Result<Filter, ConfigError> {
+        let model = self
+            .model
+            .take()
+            .ok_or_else(|| ConfigError::new("the filter has no model".to_owned()))?;
+        self.model = Some(model.with_family(family)?);
+        Ok(self)
     }
 
     /// The enabled rules, in evaluation order.
@@ -41,38 +92,77 @@ impl Filter {
         &self.rules
     }
 
-    /// Whether `text` is junk. Stops at the first rule that fires, and
-    /// measures the second tier only when no first-tier rule fires.
-    pub fn check(&self, text: &str, workspace: &mut Workspace) -> bool {
-        let mut signals = Signals::default();
-        self.meter.first_tier(text, workspace, &mut signals);
-        let mut second_done = false;
-        for rule in &self.rules {
-            if rule.tier() == Tier::Second && !second_done {
-                Meter::second_tier(text, workspace, &mut signals);
-                second_done = true;
-            }
-            if rule.fires(&signals) {
-                return true;
-            }
-        }
-        false
+    /// The model, if the configuration has one.
+    pub fn model(&self) -> Option<&Model> {
+        self.model.as_ref()
     }
 
-    /// The indexes, in [`Filter::rules`], of every rule that fires for
-    /// `text`, in order. Measures every tier a rule needs.
-    pub fn explain(&self, text: &str, workspace: &mut Workspace) -> Vec<usize> {
-        let mut signals = Signals::default();
-        self.meter.first_tier(text, workspace, &mut signals);
-        if self.second_tier {
-            Meter::second_tier(text, workspace, &mut signals);
+    /// Whether `text` is junk. Evaluates first-tier rules, then the model,
+    /// then second-tier rules, stopping at the first that fires; measures
+    /// the second tier only when a tree or rule reaches it.
+    pub fn check(&self, text: &str, workspace: &mut Workspace) -> bool {
+        let mut lazy = self.lazy(text, workspace);
+        let (first, second) = self.rules.split_at(
+            self.rules
+                .partition_point(|rule| rule.tier() == Tier::First),
+        );
+        if first.iter().any(|rule| rule.fires(&lazy.signals)) {
+            return true;
         }
-        self.rules
+        if let Some(model) = &self.model
+            && model.score(|signal| lazy.get(signal), None) >= model.threshold()
+        {
+            return true;
+        }
+        second
+            .iter()
+            .any(|rule| rule.fires(lazy.ensure(Tier::Second)))
+    }
+
+    /// Every rule that fires for `text`, the model's score and the leaves
+    /// it reached. Measures every tier a rule or the model needs.
+    pub fn explain(&self, text: &str, workspace: &mut Workspace) -> Explanation {
+        let mut lazy = self.lazy(text, workspace);
+        let mut leaves = Vec::new();
+        let score = self
+            .model
+            .as_ref()
+            .map(|model| model.score(|signal| lazy.get(signal), Some(&mut leaves)));
+        let tier = self
+            .rules
+            .iter()
+            .map(Rule::tier)
+            .max()
+            .unwrap_or(Tier::First);
+        let signals = lazy.ensure(tier);
+        let rules: Vec<usize> = self
+            .rules
             .iter()
             .enumerate()
-            .filter(|(_, rule)| rule.fires(&signals))
+            .filter(|(_, rule)| rule.fires(signals))
             .map(|(index, _)| index)
-            .collect()
+            .collect();
+        let model_fires = match (&self.model, score) {
+            (Some(model), Some(score)) => score >= model.threshold(),
+            _ => false,
+        };
+        Explanation {
+            junk: model_fires || !rules.is_empty(),
+            rules,
+            score,
+            leaves,
+        }
+    }
+
+    fn lazy<'a>(&self, text: &'a str, workspace: &'a mut Workspace) -> Lazy<'a> {
+        let mut signals = Signals::default();
+        self.meter.first_tier(text, workspace, &mut signals);
+        Lazy {
+            text,
+            workspace,
+            signals,
+            second_done: false,
+        }
     }
 }
 
@@ -141,7 +231,10 @@ mod tests {
         let mut workspace = Workspace::new();
         let text = "The committee met on Tuesday to review the budget.\nIt approved two of the three proposals.";
         assert!(!filter.check(text, &mut workspace));
-        assert_eq!(filter.explain(text, &mut workspace), Vec::<usize>::new());
+        assert_eq!(
+            filter.explain(text, &mut workspace).rules,
+            Vec::<usize>::new()
+        );
     }
 
     #[test]
@@ -151,16 +244,16 @@ mod tests {
         let text = "Index of /pub\n../\na.txt\nb.txt";
         assert!(filter.check(text, &mut workspace));
         assert_eq!(
-            names(&filter, &filter.explain(text, &mut workspace)),
+            names(&filter, &filter.explain(text, &mut workspace).rules),
             vec!["index"]
         );
         let repeated = "buy cheap shoes online now ".repeat(20);
         assert_eq!(
-            names(&filter, &filter.explain(&repeated, &mut workspace)),
+            names(&filter, &filter.explain(&repeated, &mut workspace).rules),
             vec!["repeated"]
         );
         assert_eq!(
-            names(&filter, &filter.explain("hello", &mut workspace)),
+            names(&filter, &filter.explain("hello", &mut workspace).rules),
             vec!["tiny"]
         );
     }
@@ -202,6 +295,84 @@ mod tests {
         assert_eq!(measurer.measure("one two three", &mut workspace), first);
     }
 
+    const MODEL: &str = r#"
+        [model]
+        signals = ["letters", "dup_50char_share"]
+        baseline = -2.0
+        family = "web"
+        thresholds = { web = 0.5, pdf = 0.95 }
+
+        [[model.trees]]
+        signal = [1, -1, -1]
+        split = [0.5, 0.0, 0.0]
+        left = [1, 0, 0]
+        right = [2, 0, 0]
+        value = [0.0, 0.0, 3.0]
+    "#;
+
+    #[test]
+    fn the_model_decides_by_its_family_threshold() {
+        let filter = Filter::new(MODEL).unwrap();
+        let mut workspace = Workspace::new();
+        let repeated = "buy cheap shoes online now ".repeat(20);
+        let explanation = filter.explain(&repeated, &mut workspace);
+        assert!(explanation.junk && explanation.rules.is_empty());
+        assert_eq!(explanation.leaves, [2]);
+        assert!((explanation.score.unwrap() - 1.0 / (1.0 + (-1.0f64).exp())).abs() < 1e-12);
+        assert!(filter.check(&repeated, &mut workspace));
+        let pdf = Filter::new(MODEL).unwrap().with_family("pdf").unwrap();
+        assert!(!pdf.check(&repeated, &mut workspace));
+        assert!(!pdf.explain(&repeated, &mut workspace).junk);
+        assert!(Filter::new(RULES).unwrap().with_family("pdf").is_err());
+    }
+
+    #[test]
+    fn check_agrees_with_explain_on_rules_and_model() {
+        let filter = Filter::new(&format!("{RULES}\n{MODEL}")).unwrap();
+        let mut workspace = Workspace::new();
+        for text in [
+            "",
+            "hello",
+            "Index of /pub\n../\na.txt\nb.txt",
+            "The committee met on Tuesday to review the budget.\nIt approved two of the three proposals.",
+            &"buy cheap shoes online now ".repeat(20),
+        ] {
+            let explanation = filter.explain(text, &mut workspace);
+            assert_eq!(
+                filter.check(text, &mut workspace),
+                explanation.junk,
+                "{text}"
+            );
+            assert_eq!(explanation.leaves.len(), 1);
+        }
+    }
+
+    #[test]
+    fn every_signal_is_finite() {
+        let measurer = Measurer::new();
+        let mut workspace = Workspace::new();
+        for text in [
+            "",
+            " ",
+            "\n\n",
+            "a",
+            "\u{0}",
+            "😀😀",
+            "http://x.y",
+            "----\n----",
+            "\u{FFFD}",
+        ] {
+            let signals = measurer.measure(text, &mut workspace);
+            for &signal in Signal::ALL {
+                assert!(
+                    signals.get(signal).is_finite(),
+                    "{} of {text:?}",
+                    signal.name()
+                );
+            }
+        }
+    }
+
     #[test]
     fn default_rules_remove_domain_lists_and_keep_prose() {
         let filter = Filter::new(crate::DEFAULT_RULES).unwrap();
@@ -216,6 +387,6 @@ mod tests {
             the school, and asked the treasurer to report on both in the spring.\n\n\
             Members also heard from residents about the new bus timetable, which many said \
             had made their journeys to work longer since it began in March.";
-        assert_eq!(filter.explain(prose, &mut workspace), Vec::<usize>::new());
+        assert!(!filter.explain(prose, &mut workspace).junk);
     }
 }

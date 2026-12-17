@@ -59,20 +59,30 @@ fn run<T: Send>(
     })
 }
 
-/// A junk filter built from a TOML rule set, by default `DEFAULT_RULES`.
+/// A junk filter built from a TOML configuration of rules and a model, by
+/// default `DEFAULT_RULES`.
 #[pyclass(frozen, module = "junkfilter")]
 struct Filter {
     engine: Engine,
 }
 
+fn config_error(error: &junkfilter::ConfigError) -> PyErr {
+    PyErr::new::<PyValueError, _>(error.to_string())
+}
+
 #[pymethods]
 impl Filter {
     #[new]
-    #[pyo3(signature = (rules = junkfilter::DEFAULT_RULES))]
-    fn new(rules: &str) -> PyResult<Filter> {
-        Engine::new(rules)
-            .map(|engine| Filter { engine })
-            .map_err(|error| PyErr::new::<PyValueError, _>(error.to_string()))
+    #[pyo3(signature = (config = junkfilter::DEFAULT_RULES, family = None))]
+    fn new(config: &str, family: Option<&str>) -> PyResult<Filter> {
+        let engine = Engine::new(config).map_err(|error| config_error(&error))?;
+        let engine = match family {
+            Some(family) => engine
+                .with_family(family)
+                .map_err(|error| config_error(&error))?,
+            None => engine,
+        };
+        Ok(Filter { engine })
     }
 
     /// The names of the enabled rules, in evaluation order.
@@ -85,6 +95,13 @@ impl Filter {
             .collect()
     }
 
+    /// The source family whose model threshold decides, or None without a
+    /// model.
+    #[getter]
+    fn family(&self) -> Option<String> {
+        self.engine.model().map(|model| model.family().to_owned())
+    }
+
     /// Whether each document is junk.
     fn check<'py>(&self, texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
         let py = texts.py();
@@ -95,11 +112,13 @@ impl Filter {
         PyList::new(py, decisions)
     }
 
-    /// The names of every rule that fires for each document.
+    /// For each document, the names of every rule that fires, followed by
+    /// `model` when the model's score reaches the threshold.
     fn explain<'py>(&self, texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
         let py = texts.py();
         let strings = strings_of(texts)?;
-        let fired = run(py, &strings, |text, workspace| {
+        let threshold = self.engine.model().map(junkfilter::Model::threshold);
+        let explanations = run(py, &strings, |text, workspace| {
             self.engine.explain(text, workspace)
         });
         let names: Vec<Bound<'py, PyString>> = self
@@ -108,11 +127,59 @@ impl Filter {
             .iter()
             .map(|rule| PyString::new(py, &rule.name))
             .collect();
-        let lists = fired
+        let model = PyString::new(py, MODEL);
+        let lists = explanations
             .iter()
-            .map(|indexes| PyList::new(py, indexes.iter().filter_map(|&index| names.get(index))))
+            .map(|explanation| {
+                let fires = matches!((explanation.score, threshold), (Some(score), Some(threshold)) if score >= threshold);
+                PyList::new(
+                    py,
+                    explanation
+                        .rules
+                        .iter()
+                        .filter_map(|&index| names.get(index))
+                        .chain(fires.then_some(&model)),
+                )
+            })
             .collect::<PyResult<Vec<_>>>()?;
         PyList::new(py, lists)
+    }
+
+    /// The model's score of each document.
+    fn score<'py>(&self, texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+        let leaves = self.model_explanations(texts)?;
+        let py = texts.py();
+        PyList::new(py, leaves.iter().map(|explanation| explanation.score))
+    }
+
+    /// For each document, the index within its tree of the leaf each tree
+    /// of the model reaches.
+    fn leaves<'py>(&self, texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyList>> {
+        let explanations = self.model_explanations(texts)?;
+        let py = texts.py();
+        let lists = explanations
+            .iter()
+            .map(|explanation| PyList::new(py, &explanation.leaves))
+            .collect::<PyResult<Vec<_>>>()?;
+        PyList::new(py, lists)
+    }
+}
+
+/// The name `explain` reports for the model.
+const MODEL: &str = "model";
+
+impl Filter {
+    fn model_explanations(
+        &self,
+        texts: &Bound<'_, PyAny>,
+    ) -> PyResult<Vec<junkfilter::Explanation>> {
+        if self.engine.model().is_none() {
+            return Err(PyErr::new::<PyValueError, _>("the filter has no model"));
+        }
+        let strings = strings_of(texts)?;
+        Ok(run(texts.py(), &strings, |text, workspace| {
+            self.engine.explain(text, workspace)
+        }))
     }
 }
 

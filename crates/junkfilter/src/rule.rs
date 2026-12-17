@@ -4,6 +4,7 @@ use std::fmt;
 
 use serde::Deserialize;
 
+use crate::model::{Model, RawModel};
 use crate::signal::{Signal, Signals, Tier};
 
 /// A comparison of a signal with a threshold.
@@ -123,11 +124,18 @@ impl fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
+impl ConfigError {
+    pub(crate) fn new(message: String) -> ConfigError {
+        ConfigError { message }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawConfig {
     #[serde(default)]
     rules: Vec<RawRule>,
+    model: Option<RawModel>,
 }
 
 #[derive(Deserialize)]
@@ -144,12 +152,24 @@ fn enabled() -> bool {
 }
 
 /// Reads the enabled rules of a TOML rule set.
-pub(crate) fn parse_rules(config: &str) -> Result<Vec<Rule>, ConfigError> {
+/// The enabled rules and the model of a TOML configuration.
+pub(crate) fn parse_config(config: &str) -> Result<(Vec<Rule>, Option<Model>), ConfigError> {
     let raw: RawConfig = toml::from_str(config).map_err(|error| ConfigError {
         message: error.to_string(),
     })?;
+    let model = raw.model.map(Model::from_raw).transpose()?;
+    let rules = rules_of(raw.rules)?;
+    if model.is_some() && rules.iter().any(|rule| rule.name == "model") {
+        return Err(ConfigError::new(
+            "rule `model`: the name is reserved for the model".to_owned(),
+        ));
+    }
+    Ok((rules, model))
+}
+
+fn rules_of(raw: Vec<RawRule>) -> Result<Vec<Rule>, ConfigError> {
     let mut rules: Vec<Rule> = Vec::new();
-    for rule in raw.rules {
+    for rule in raw {
         let fail = |message: String| ConfigError {
             message: format!("rule `{}`: {message}", rule.name),
         };
@@ -178,6 +198,10 @@ pub(crate) fn parse_rules(config: &str) -> Result<Vec<Rule>, ConfigError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn parse_rules(config: &str) -> Result<Vec<Rule>, ConfigError> {
+        parse_config(config).map(|(rules, _)| rules)
+    }
 
     #[test]
     fn parses_rules_and_skips_disabled_ones() {

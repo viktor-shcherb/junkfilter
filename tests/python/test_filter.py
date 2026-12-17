@@ -63,3 +63,42 @@ def test_default_filter_uses_the_default_rules():
     assert flt.rules == junkfilter.Filter(junkfilter.DEFAULT_RULES).rules
     assert flt.explain([domains, prose])[0][0] == "web-address-lines"
     assert flt.check([domains, prose]) == [True, False]
+
+
+MODEL = """
+[model]
+signals = ["letters", "dup_50char_share"]
+baseline = -2.0
+family = "web"
+thresholds = { web = 0.5, pdf = 0.95 }
+
+[[model.trees]]
+signal = [1, -1, -1]
+split = [0.5, 0.0, 0.0]
+left = [1, 0, 0]
+right = [2, 0, 0]
+value = [0.0, 0.0, 3.0]
+"""
+
+REPEATED = "buy cheap shoes online now " * 20
+
+
+def test_model_scores_and_decides_by_family():
+    flt = junkfilter.Filter(RULES + MODEL)
+    assert flt.family == "web"
+    scores = flt.score([PROSE, REPEATED])
+    assert scores[0] < 0.5 <= scores[1]
+    assert flt.leaves([PROSE, REPEATED]) == [[1], [2]]
+    assert flt.explain([PROSE, INDEX, REPEATED]) == [[], ["file-index"], ["model"]]
+    pdf = junkfilter.Filter(RULES + MODEL, family="pdf")
+    assert pdf.family == "pdf"
+    assert pdf.check([REPEATED]) == [False]
+
+
+def test_model_errors():
+    with pytest.raises(ValueError, match="no threshold for family `news`"):
+        junkfilter.Filter(MODEL, family="news")
+    with pytest.raises(ValueError, match="no model"):
+        junkfilter.Filter(RULES).score([PROSE])
+    with pytest.raises(ValueError, match="reserved"):
+        junkfilter.Filter(MODEL + '[[rules]]\nname = "model"\nwhen = ["words < 3"]')
