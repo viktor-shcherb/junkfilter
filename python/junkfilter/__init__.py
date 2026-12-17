@@ -5,7 +5,7 @@ released::
 
     import junkfilter
 
-    junkfilter.Filter().check(texts)  # the default rules
+    junkfilter.Filter().check(texts)  # the default model
 
     flt = junkfilter.Filter('''
         [[rules]]
@@ -17,6 +17,10 @@ released::
     junkfilter.measure(texts)["words"]  # array('d', [...])
 """
 
-from junkfilter._junkfilter import DEFAULT_CONFIG, Filter, __version__, measure, signal_names
+from importlib.metadata import version
+
+from junkfilter._junkfilter import DEFAULT_CONFIG, Filter, measure, signal_names
+
+__version__ = version("junkfilter")
 
 __all__ = ["DEFAULT_CONFIG", "Filter", "__version__", "measure", "signal_names"]

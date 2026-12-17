@@ -1,7 +1,6 @@
 from array import array
 from collections.abc import Iterable
 
-__version__: str
 DEFAULT_CONFIG: str
 """The default configuration in TOML: a model with thresholds for the web, pdf and math families."""
 

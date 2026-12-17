@@ -221,7 +221,6 @@ fn signal_names() -> Vec<&'static str> {
 
 #[pymodule(name = "_junkfilter")]
 fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
-    module.add("__version__", junkfilter::VERSION)?;
     module.add("DEFAULT_CONFIG", junkfilter::DEFAULT_CONFIG)?;
     module.add_class::<Filter>()?;
     module.add_function(wrap_pyfunction!(measure, module)?)?;
