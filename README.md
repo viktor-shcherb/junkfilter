@@ -24,21 +24,27 @@ under development and has no release yet.
 
 ## Usage
 
-The default filter applies a rule set tuned for high precision on web
-text in many languages:
+The default filter scores each document with boosted trees over
+language-agnostic signals and removes it when the score reaches a
+threshold tuned for high precision. The threshold depends on the source
+family: `web` (the default) for web pages, `pdf` for text extracted from
+PDFs, `math` for math-focused web collections.
 
 ```python
 import junkfilter
 
-flt = junkfilter.Filter()
+flt = junkfilter.Filter()               # web pages
+flt = junkfilter.Filter(family="pdf")   # text extracted from PDFs
 flt.check(texts)    # [False, True, ...]: junk or not, per document
-flt.explain(texts)  # [[], ["web-address-lines"], ...]: every rule that fires
+flt.score(texts)    # [0.02, 0.97, ...]: the model's score
+flt.explain(texts)  # [[], ["model"], ...]: what removed each document
 ```
 
-`junkfilter.DEFAULT_RULES` holds that rule set. A filter can also be
-built from your own rule set in TOML. A rule fires when all its
-conditions on the document's signals hold, and a document is junk when
-any rule fires:
+`junkfilter.DEFAULT_CONFIG` holds that configuration. A filter can also
+be built from your own TOML configuration of rules, a model, or both. A
+rule fires when all its conditions on the document's signals hold, and a
+document is junk when any rule fires or the model's score reaches the
+family's threshold:
 
 ```python
 import junkfilter
@@ -57,17 +63,9 @@ flt.check(texts)
 flt.explain(texts)  # [[], ["file-index"], ...]
 ```
 
-A configuration can also hold a `[model]` table: boosted trees over the
-signals, with a score threshold for each source family. A document is
-then junk when a rule fires or its score reaches the threshold of the
-filter's family. `tools/export_trees.py` writes a trained scikit-learn
+A model is a `[model]` table of trees with a threshold per family;
+`tools/export_trees.py` writes a trained scikit-learn
 `HistGradientBoostingClassifier` in this format.
-
-```python
-flt = junkfilter.Filter(config, family="pdf")
-flt.score(texts)    # [0.02, 0.97, ...]
-flt.explain(texts)  # [[], ["model"], ...]
-```
 
 Every call takes a batch of documents and processes it with the GIL
 released, so batches of a few thousand documents give the best

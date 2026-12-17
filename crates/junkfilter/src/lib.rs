@@ -7,10 +7,11 @@
 //! text is kept.
 //!
 //! A [`Filter`] measures a document once, as a set of named [`Signal`]s,
-//! and evaluates rules on them. A rule is a conjunction of conditions
-//! such as `words < 5`; a document is junk when any rule fires. Rules come
-//! from a TOML rule set, so their thresholds can be tuned for a target
-//! precision without code changes:
+//! and evaluates rules and a model on them. A rule is a conjunction of
+//! conditions such as `words < 5`; a model is a set of boosted trees whose
+//! score is compared with the threshold of a source family. A document is
+//! junk when any rule fires or the score reaches the threshold. Both come
+//! from a TOML configuration, [`DEFAULT_CONFIG`] by default:
 //!
 //! ```
 //! use junkfilter::{Filter, Workspace};
@@ -26,9 +27,9 @@
 //! # Ok::<(), junkfilter::ConfigError>(())
 //! ```
 //!
-//! [`Filter::check`] stops at the first rule that fires.
-//! [`Filter::explain`] evaluates every rule and reports all that fire,
-//! for tuning and for understanding a decision. [`Measurer`] returns every
+//! [`Filter::check`] stops as soon as the document is junk.
+//! [`Filter::explain`] reports every rule that fires, the model's score and
+//! the leaves it reached, for tuning and for understanding a decision. [`Measurer`] returns every
 //! signal of a document.
 
 mod boilerplate;
@@ -42,10 +43,11 @@ mod signal;
 
 pub use filter::{Explanation, Filter, Measurer};
 
-/// The default rule set, in the TOML format of [`Filter::new`]. Its
-/// thresholds were tuned on judge-labelled web text in many languages for
-/// high precision.
-pub const DEFAULT_RULES: &str = include_str!("../data/rules.toml");
+/// The default configuration, in the TOML format of [`Filter::new`]: a
+/// model trained on judge-labelled web, PDF and math text in many
+/// languages, with thresholds for high precision per source family
+/// (`web`, `pdf`, `math`).
+pub const DEFAULT_CONFIG: &str = include_str!("../data/default.toml");
 pub use measure::Workspace;
 pub use model::Model;
 pub use rule::{Condition, ConfigError, Op, Rule};

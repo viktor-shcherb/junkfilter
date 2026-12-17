@@ -17,6 +17,6 @@ released::
     junkfilter.measure(texts)["words"]  # array('d', [...])
 """
 
-from junkfilter._junkfilter import DEFAULT_RULES, Filter, __version__, measure, signal_names
+from junkfilter._junkfilter import DEFAULT_CONFIG, Filter, __version__, measure, signal_names
 
-__all__ = ["DEFAULT_RULES", "Filter", "__version__", "measure", "signal_names"]
+__all__ = ["DEFAULT_CONFIG", "Filter", "__version__", "measure", "signal_names"]

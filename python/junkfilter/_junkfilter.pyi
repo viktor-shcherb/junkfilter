@@ -2,8 +2,8 @@ from array import array
 from collections.abc import Iterable
 
 __version__: str
-DEFAULT_RULES: str
-"""The default rule set in TOML, tuned for high precision."""
+DEFAULT_CONFIG: str
+"""The default configuration in TOML: a model with thresholds for the web, pdf and math families."""
 
 class Filter:
     """A junk filter built from a TOML configuration of rules and a model.
@@ -12,7 +12,7 @@ class Filter:
     for it to fire. A model is a set of boosted trees whose score is
     compared with the threshold of a source family. A document is junk
     when any rule fires or the score reaches the threshold. Without a
-    configuration, the filter uses `DEFAULT_RULES`; without a family, the
+    configuration, the filter uses `DEFAULT_CONFIG`; without a family, the
     model's default family.
     """
 

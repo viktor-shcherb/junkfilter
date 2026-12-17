@@ -7,8 +7,9 @@ domains of a multilingual web sample, after normalising it: lower case,
 every run of decimal digits written as `0`, whitespace collapsed to single
 spaces, trimmed. Lines with an e-mail address or a URL are left out.
 
-`rules.toml` is the default rule set. Its thresholds were tuned on web
-text labelled by a language-model judge: crawled pages and samples of
-filtered and unfiltered web datasets in many languages. The tuner picks
-the union of rules with the most junk at a value-weighted precision of
-0.95, and a rule must also hold its precision within every script.
+`default.toml` is the default configuration: gradient-boosted trees over
+the script-neutral signals, trained on text labelled by a language-model
+judge (crawled pages and samples of web, PDF and math datasets in many
+languages) and written by `tools/export_trees.py`. Each source family's
+threshold keeps a value-weighted precision of about 0.95 on held-out
+labels of that family and of each of its datasets.

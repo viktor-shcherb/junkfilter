@@ -374,8 +374,8 @@ mod tests {
     }
 
     #[test]
-    fn default_rules_remove_domain_lists_and_keep_prose() {
-        let filter = Filter::new(crate::DEFAULT_RULES).unwrap();
+    fn default_config_removes_domain_lists_and_keeps_prose() {
+        let filter = Filter::new(crate::DEFAULT_CONFIG).unwrap();
         let mut workspace = Workspace::new();
         let domains = (0..200)
             .map(|i| format!("WWW.{}{}AB.COM", i * 37 % 1000, ["X", "QQ", "ZY"][i % 3]))
