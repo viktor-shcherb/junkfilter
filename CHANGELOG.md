@@ -3,6 +3,33 @@
 Release notes for every version of junkfilter, newest first. Unreleased
 changes are described by the fragments in [`changes/`](changes).
 
+## 0.1.0a2 (2026-12-18)
+
+### Added
+
+- A filter configuration can hold a model of boosted trees with a score
+  threshold per source family; `Filter(config, family=...)` picks the
+  family, and `Filter.score` and `Filter.leaves` report the score and the
+  leaves reached.
+
+### Changed
+
+- The default configuration is a boosted-tree model with thresholds for
+  the `web`, `pdf` and `math` source families, in place of the default
+  rule set; `DEFAULT_RULES` is `DEFAULT_CONFIG`. The model measures the
+  costlier second tier only for documents near its threshold.
+- The first argument of `Filter` is named `config`, and the Rust
+  `Filter::explain` returns an `Explanation` with the fired rules, the
+  model score and the leaves reached.
+
+### Fixed
+
+- `listing_line_share` counts only file names with a common extension;
+  abbreviations such as `D.Lgs` and host names are not files.
+  `base64_share` counts only words that mix upper and lower case letters
+  with digits; separator rules, slugs and long words are not encoded
+  data.
+
 ## 0.1.0a1 (2026-12-15)
 
 ### Added

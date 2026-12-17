@@ -1,1 +1,0 @@
-A filter configuration can hold a model of boosted trees with a score threshold per source family; `Filter(config, family=...)` picks the family, and `Filter.score` and `Filter.leaves` report the score and the leaves reached.

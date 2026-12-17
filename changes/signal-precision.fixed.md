@@ -1,1 +1,0 @@
-`listing_line_share` counts only file names with a common extension; abbreviations such as `D.Lgs` and host names are not files. `base64_share` counts only words that mix upper and lower case letters with digits; separator rules, slugs and long words are not encoded data.
