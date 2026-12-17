@@ -3,7 +3,7 @@
 use crate::measure::{Meter, Workspace};
 use crate::model::Model;
 use crate::rule::{ConfigError, Rule, parse_config};
-use crate::signal::{Signal, Signals, Tier};
+use crate::signal::{Signals, Tier};
 
 /// A junk filter: rules, a model, and the means to measure documents.
 ///
@@ -44,10 +44,6 @@ impl Lazy<'_> {
             self.second_done = true;
         }
         &self.signals
-    }
-
-    fn get(&mut self, signal: Signal) -> f64 {
-        self.ensure(signal.tier()).get(signal)
     }
 }
 
@@ -99,7 +95,7 @@ impl Filter {
 
     /// Whether `text` is junk. Evaluates first-tier rules, then the model,
     /// then second-tier rules, stopping at the first that fires; measures
-    /// the second tier only when a tree or rule reaches it.
+    /// the second tier only when the model or a rule needs it.
     pub fn check(&self, text: &str, workspace: &mut Workspace) -> bool {
         let mut lazy = self.lazy(text, workspace);
         let (first, second) = self.rules.split_at(
@@ -110,7 +106,7 @@ impl Filter {
             return true;
         }
         if let Some(model) = &self.model
-            && model.score(|signal| lazy.get(signal), None) >= model.threshold()
+            && model_fires(model, &mut lazy)
         {
             return true;
         }
@@ -127,7 +123,7 @@ impl Filter {
         let score = self
             .model
             .as_ref()
-            .map(|model| model.score(|signal| lazy.get(signal), Some(&mut leaves)));
+            .map(|model| model.score(lazy.ensure(model.tier()), Some(&mut leaves)));
         let tier = self
             .rules
             .iter()
@@ -164,6 +160,23 @@ impl Filter {
             second_done: false,
         }
     }
+}
+
+/// Whether the model's score reaches its threshold. Bounds on the score from
+/// the first tier settle most documents, so the second tier is measured
+/// only for those near the threshold.
+fn model_fires(model: &Model, lazy: &mut Lazy) -> bool {
+    let threshold = model.threshold();
+    if model.tier() == Tier::Second && !lazy.second_done {
+        let (low, high) = model.bounds(&lazy.signals, Tier::First);
+        if high < threshold {
+            return false;
+        }
+        if low >= threshold {
+            return true;
+        }
+    }
+    model.score(lazy.ensure(model.tier()), None) >= threshold
 }
 
 /// Measures every signal of documents, for tuning and analysis.

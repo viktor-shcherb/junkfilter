@@ -66,12 +66,12 @@ macro_rules! signals {
 
 /// How much work a signal costs. The first tier comes from one pass over
 /// the text; the second tier hashes every span of the text and runs only
-/// when a rule needs it.
+/// when a rule or the model needs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Tier {
     /// Computed in the single pass over the text.
     First,
-    /// Computed in a second pass, when a rule needs it.
+    /// Computed in a second pass, when a rule or the model needs it.
     Second,
 }
 

@@ -39,7 +39,6 @@ pub struct Workspace {
     /// Hashes of the sampled spans, with their start in `folded`.
     spans: Vec<(u64, usize)>,
     span_counts: FxHashMap<u64, u32>,
-    covered: Vec<bool>,
 }
 
 impl Workspace {
@@ -798,7 +797,6 @@ fn dup_span_share(workspace: &mut Workspace, length: usize) -> f64 {
         folded,
         spans,
         span_counts,
-        covered,
         ..
     } = workspace;
     spans.clear();
@@ -825,16 +823,18 @@ fn dup_span_share(workspace: &mut Workspace, length: usize) -> f64 {
             }
         }
     }
-    covered.clear();
-    covered.resize(folded.len(), false);
+    // The spans are in order of their start, so the covered characters
+    // are counted as a union of intervals.
+    let mut covered = 0;
+    let mut covered_to = 0;
     for &(hash, start) in spans.iter() {
-        if span_counts.get(&hash).is_some_and(|&count| count > 1)
-            && let Some(span) = covered.get_mut(start..start + length)
-        {
-            span.fill(true);
+        if span_counts.get(&hash).is_some_and(|&count| count > 1) {
+            let end = start + length;
+            covered += end - covered_to.max(start);
+            covered_to = end;
         }
     }
-    ratio(covered.iter().filter(|&&c| c).count(), folded.len())
+    ratio(covered, folded.len())
 }
 
 fn hash_str(text: &str) -> u64 {
