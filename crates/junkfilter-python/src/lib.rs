@@ -184,12 +184,16 @@ impl Filter {
 }
 
 /// Every signal of each document, as a dict from signal name to an
-/// `array.array` of doubles with one value per document.
+/// `array.array` of doubles with one value per document. Boilerplate
+/// signals count the table lines found on at least `min_site_share` of
+/// the sites of the table's sample.
 #[pyfunction]
-fn measure<'py>(texts: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+#[pyo3(signature = (texts, min_site_share = 0.0))]
+fn measure<'py>(texts: &Bound<'py, PyAny>, min_site_share: f64) -> PyResult<Bound<'py, PyDict>> {
     let py = texts.py();
     let strings = strings_of(texts)?;
-    let measurer = Measurer::new();
+    let measurer =
+        Measurer::with_min_site_share(min_site_share).map_err(|error| config_error(&error))?;
     let rows = run(py, &strings, |text, workspace| {
         measurer.measure(text, workspace)
     });

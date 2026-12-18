@@ -70,6 +70,17 @@ A model is a `[model]` table of trees with a threshold per family;
 `tools/export_trees.py` writes a trained scikit-learn
 `HistGradientBoostingClassifier` in this format.
 
+The boilerplate signals count lines of a built-in table of interface
+text, such as `skip to content`, that recurs on many sites. Each table
+line carries its site share: the share of the sites of a multilingual
+web sample that have it. A `[boilerplate]` table sets the share a line
+needs to count; without it every table line counts:
+
+```toml
+[boilerplate]
+min_site_share = 0.0001
+```
+
 Every call takes a batch of documents and processes it with the GIL
 released, so batches of a few thousand documents give the best
 throughput. Calls on several threads run in parallel.
@@ -77,6 +88,8 @@ throughput. Calls on several threads run in parallel.
 `junkfilter.measure(texts)` returns every signal of every document, as
 a dict from signal name to an `array.array` of doubles, for choosing
 rules and thresholds; `junkfilter.signal_names()` lists the signals.
+`measure(texts, min_site_share=...)` measures with a boilerplate setting,
+to choose it.
 
 ## License
 

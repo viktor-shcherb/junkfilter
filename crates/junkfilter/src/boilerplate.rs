@@ -1,17 +1,21 @@
 //! Boilerplate lines: interface text that recurs on many unrelated sites,
 //! such as `skip to content`, `leave a reply` or `お問い合わせ`.
 //!
-//! The table in `data/boilerplate.txt` holds normalised lines found on at
-//! least 10 distinct sites of a multilingual web sample. A line is
-//! normalised by lower-casing it, writing every run of decimal digits as
-//! `0`, collapsing whitespace to single spaces and trimming.
+//! The table in `data/boilerplate.tsv` holds normalised lines, each with
+//! its site share: the share of the sites of a multilingual web sample of
+//! 1.5 million sites that have the line. It lists every line on at least
+//! ten of those sites, and lines of specialised pages, such as academic
+//! sites and directory listings, that recur across sites outside the
+//! sample, with share 0 when fewer than three of its sites have them. A
+//! line is normalised by lower-casing it, writing every run of decimal
+//! digits as `0`, collapsing whitespace to single spaces and trimming.
 
 use std::hash::Hasher;
 
 use rustc_hash::{FxHashSet, FxHasher};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
-const TABLE: &str = include_str!("../data/boilerplate.txt");
+const TABLE: &str = include_str!("../data/boilerplate.tsv");
 
 /// The set of boilerplate lines, by the hash of their normalised form.
 pub(crate) struct Boilerplate {
@@ -19,12 +23,18 @@ pub(crate) struct Boilerplate {
 }
 
 impl Boilerplate {
-    pub(crate) fn new() -> Boilerplate {
+    /// The lines of the table whose site share is at least `min_site_share`.
+    pub(crate) fn new(min_site_share: f64) -> Boilerplate {
         Boilerplate {
             hashes: TABLE
                 .lines()
-                .filter(|line| !line.is_empty())
-                .map(|line| {
+                .filter_map(|row| row.split_once('\t'))
+                .filter(|(share, _)| {
+                    share
+                        .parse::<f64>()
+                        .is_ok_and(|share| share >= min_site_share)
+                })
+                .map(|(_, line)| {
                     let mut hash = LineHash::default();
                     line.chars().for_each(|ch| hash.push(ch));
                     hash.finish()
@@ -109,8 +119,33 @@ mod tests {
     }
 
     #[test]
+    fn keeps_the_lines_at_or_above_the_site_share() {
+        let common = hash("abstract");
+        let rare = hash("찾아오시는 길");
+        let all = Boilerplate::new(0.0);
+        assert!(all.contains(common) && all.contains(rare));
+        let frequent = Boilerplate::new(0.001);
+        assert!(frequent.contains(common) && !frequent.contains(rare));
+        assert!(Boilerplate::new(1.0).hashes.is_empty());
+    }
+
+    #[test]
+    fn every_row_has_a_share_and_a_line() {
+        for row in TABLE.lines() {
+            let (share, line) = row.split_once('\t').unwrap_or_default();
+            assert!(
+                share
+                    .parse::<f64>()
+                    .is_ok_and(|share| (0.0..=1.0).contains(&share)),
+                "{row}"
+            );
+            assert!(!line.is_empty(), "{row}");
+        }
+    }
+
+    #[test]
     fn finds_boilerplate_in_several_scripts() {
-        let table = Boilerplate::new();
+        let table = Boilerplate::new(0.0);
         for line in [
             "Skip to content",
             "Leave a Reply",

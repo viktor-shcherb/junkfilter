@@ -70,8 +70,9 @@ pub(crate) struct Meter {
 }
 
 impl Meter {
-    /// A meter of `signals`.
-    pub(crate) fn new(signals: impl IntoIterator<Item = Signal>) -> Meter {
+    /// A meter of `signals`, counting as boilerplate the table lines whose
+    /// site share is at least `min_site_share`.
+    pub(crate) fn new(signals: impl IntoIterator<Item = Signal>, min_site_share: f64) -> Meter {
         let mut phrases = false;
         let mut boilerplate = false;
         let mut distinct_words = false;
@@ -85,7 +86,7 @@ impl Meter {
         }
         Meter {
             phrases: phrases.then(PhraseCounter::new),
-            boilerplate: boilerplate.then(Boilerplate::new),
+            boilerplate: boilerplate.then(|| Boilerplate::new(min_site_share)),
             distinct_words,
         }
     }
@@ -919,7 +920,7 @@ mod tests {
     use super::*;
 
     fn measure(text: &str) -> Signals {
-        let meter = Meter::new(Signal::ALL.iter().copied());
+        let meter = Meter::new(Signal::ALL.iter().copied(), 0.0);
         let mut workspace = Workspace::new();
         let mut signals = Signals::default();
         meter.first_tier(text, &mut workspace, &mut signals);
@@ -935,7 +936,7 @@ mod tests {
         assert!(full.get(Signal::boilerplate_line_share) > 0.0);
         assert!(full.get(Signal::unique_word_ratio) > 0.0);
 
-        let meter = Meter::new([Signal::letters, Signal::lines]);
+        let meter = Meter::new([Signal::letters, Signal::lines], 0.0);
         let mut workspace = Workspace::new();
         let mut signals = Signals::default();
         meter.first_tier(text, &mut workspace, &mut signals);
