@@ -14,6 +14,7 @@ Two properties guide the design:
 - **Throughput.** Every signal comes from one pass over the document,
   rules read those signals without rescanning the text, and the cheap
   rules run first.
+  <!-- speed:start --><!-- speed:end -->
 
 Each rule has settings that trade precision for recall, and a debug mode
 records every rule that fires on a document, so each rule can be tuned

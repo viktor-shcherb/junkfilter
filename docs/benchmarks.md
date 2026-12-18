@@ -1,7 +1,7 @@
 # Benchmarks
 
-How the speed of junkfilter is measured and guarded: the benchmark set
-and the instruction-count gate.
+How the speed of junkfilter is measured and guarded: the benchmark set,
+the instruction-count gate and the published throughput.
 
 ## The benchmark set
 
@@ -38,6 +38,17 @@ workspace, the best of several runs, for three calls: `check` and
 `explain` of the default filter, and `Measurer::measure`. Where
 Cachegrind runs, it also prints the instructions executed by one pass
 over each file. The whole command takes under a minute.
+
+Two measurements use the benchmark set, each for its own purpose:
+
+- **The benchmark gate** decides whether a change may land. It counts
+  the instructions of the documents whose results a change leaves
+  alone, against the commit the change is based on and against the last
+  release, so that neither one slow commit nor many small ones go
+  unnoticed.
+- **The throughput job** measures wall-clock speed on a GitHub-hosted
+  runner, through the Rust core and the Python package. Its figures are
+  the ones the project publishes.
 
 Times measured on a laptop vary with its load by tens of percent from
 one run to the next; they serve to explore a change locally and are
@@ -103,3 +114,50 @@ systems other than Linux the command compares wall-clock times instead,
 labels the comparison as such, and only warns when the total grows by
 more than 5% or a file and call by more than 25%; the authoritative gate
 is the one in continuous integration.
+
+## Throughput
+
+The figures that the project publishes come from the `throughput` job
+of the `wheels` workflow, which runs on a GitHub-hosted `ubuntu-latest`
+runner on every pull request and every push. It runs
+
+```sh
+cargo xtask throughput --runs 5 --python <interpreter> --runner <label>
+```
+
+which builds the benchmark driver in release mode and, for each file of
+the benchmark set, measures six calls: `check`, `explain` and `measure`
+of the Rust core, as `cargo xtask bench` does, and the batch calls
+`Filter.check`, `Filter.explain` and `junkfilter.measure` of the
+installed Linux wheel, each over the whole file. Each run of a
+measurement is the best of nine timed passes of at least 10 ms, and
+there are five runs. For each file and call, and for the whole set, the
+result gives the documents processed per second on one core: the median
+of the runs, the slowest run and the fastest, with the documents and
+bytes they hold. The job writes the result to `throughput.json`, uploads
+it as the artifact `throughput`, and shows it as a table in the job
+summary. The file also names the commit, the day and the runner with
+its processor.
+
+The figures are wall-clock times on shared virtual machines, so they
+vary from run to run by a few percent and from runner to runner by more;
+the spread of the runs shows how much. They describe the speed a user
+can expect on a similar machine. To tell whether a change is faster,
+compare instruction counts with the gate instead.
+
+Without `--python`, the command measures the Rust core only. Run on a
+laptop, it is a quick look at the speed of a change and nothing more.
+
+A release commits the measurement of the commit it releases as
+`bench/throughput.json`, as [Releasing](../RELEASING.md) describes. The
+README states two figures for **typical documents**, those of
+`web/typical.jsonl` and `web/multilingual.jsonl`, the real web pages of
+which the input of junkfilter is mostly made: the documents and
+megabytes per second of `Filter.check`, which is how bulk filtering
+runs, and of `check` in the Rust core. Each is all the typical documents
+divided by the time that the median rate of each file gives them. The
+README sentence sits between the marker comments `<!-- speed:start -->`
+and `<!-- speed:end -->` and is never edited by hand: `cargo xtask
+throughput --readme` writes it from the committed file, and `cargo
+xtask check` fails when the two differ. Until a release commits a
+measurement, the markers enclose nothing.

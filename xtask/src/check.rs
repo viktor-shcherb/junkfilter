@@ -4,20 +4,21 @@
 //! `mypy`, `maturin` and `pytest`, as the development setup of
 //! CONTRIBUTING.md installs them.
 
-use crate::{Error, run as run_command};
+use crate::{Error, run as run_command, throughput};
 
 type Step = fn() -> Result<(), Error>;
 
 /// Python sources the formatter, linter and type checker cover.
-const PYTHON_SOURCES: [&str; 3] = ["python", "tests", "tools"];
+const PYTHON_SOURCES: [&str; 4] = ["python", "tests", "tools", "bench/python"];
 
 /// The checks, in the order they run. A check is one entry here.
 const STEPS: &[(&str, Step)] = &[
     ("format", format),
     ("lints", lints),
     ("tests", tests),
-    ("python lints", python_lints),
     ("python tests", python_tests),
+    ("python lints", python_lints),
+    ("speed", throughput::check_readme),
 ];
 
 /// Runs every step and reports each failure; fails if any step failed.
@@ -70,7 +71,9 @@ fn python_lints() -> Result<(), Error> {
     };
     run_command("ruff", &with_sources(&["check", "--quiet"]))?;
     run_command("ruff", &with_sources(&["format", "--check", "--quiet"]))?;
-    run_command("mypy", &["python", "tools"])
+    // The type check of the benchmark scripts reads the package that the
+    // Python tests installed.
+    run_command("mypy", &["python", "tools", "bench/python"])
 }
 
 /// Builds the package into the active environment and runs its tests.

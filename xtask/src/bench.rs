@@ -87,6 +87,11 @@ pub fn report() -> Result<(), Error> {
     Ok(())
 }
 
+/// Builds the driver of the current tree in release mode.
+pub fn build_driver() -> Result<PathBuf, Error> {
+    build(&root(), &work_dir()?.join("current"))
+}
+
 /// `cargo xtask gate`: compares the current tree with the base commit
 /// and with the last release.
 pub fn gate(base: Option<&str>) -> Result<(), Error> {

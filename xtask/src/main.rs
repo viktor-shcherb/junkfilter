@@ -2,6 +2,7 @@
 
 mod bench;
 mod check;
+mod throughput;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -16,7 +17,17 @@ commands:
   bench            measure the speed of the engine on the benchmark set
   gate [--base <rev>]
                    fail if the tree runs more instructions than its base commit,
-                   or, since the last release, than that release";
+                   or, since the last release, than that release
+  throughput [--runs <n>] [--python <interpreter>] [--runner <label>]
+             [--output <file>] [--summary <file>]
+                   measure the documents per second of the Rust core, and
+                   with --python of the wheel installed for that
+                   interpreter; writes a JSON file (default
+                   target/throughput.json) and appends a Markdown table to
+                   the summary file
+  throughput --readme
+                   write the speed sentence of the README from
+                   bench/throughput.json";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -26,6 +37,7 @@ fn main() -> ExitCode {
             ("bench", []) => bench::report(),
             ("gate", []) => bench::gate(None),
             ("gate", [flag, revision]) if flag == "--base" => bench::gate(Some(revision)),
+            ("throughput", arguments) => throughput::run(arguments),
             _ => Err(USAGE.into()),
         },
         None => Err(USAGE.into()),
