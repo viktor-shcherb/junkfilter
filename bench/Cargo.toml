@@ -12,7 +12,14 @@ junkfilter = { path = "../crates/junkfilter" }
 serde_json = "1.0.157"
 
 [dev-dependencies]
+# CodSpeed's build of divan: the same attributes and `cargo bench`, plus
+# measurement by `cargo codspeed`.
+divan = { version = "6.2.0", package = "codspeed-divan-compat" }
 toml = { version = "1.2.3", default-features = false, features = ["parse"] }
+
+[[bench]]
+name = "engine"
+harness = false
 
 [lints]
 workspace = true

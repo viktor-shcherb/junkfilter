@@ -51,7 +51,8 @@ cargo xtask check
 runs them all: `cargo fmt`, `cargo clippy`, `cargo test`, `ruff`,
 `mypy`, and the Python tests against the package that `maturin develop`
 builds. Continuous integration also runs the benchmark gate,
-`cargo xtask gate`, which [Benchmarks](docs/benchmarks.md) describes.
+`cargo xtask gate`, and the CodSpeed benchmarks, which
+[Benchmarks](docs/benchmarks.md) describes.
 
 ## What a change needs
 

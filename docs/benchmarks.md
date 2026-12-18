@@ -1,7 +1,7 @@
 # Benchmarks
 
 How the speed of junkfilter is measured and guarded: the benchmark set,
-the instruction-count gate and the published throughput.
+the instruction-count gate, CodSpeed and the published throughput.
 
 ## The benchmark set
 
@@ -114,6 +114,36 @@ systems other than Linux the command compares wall-clock times instead,
 labels the comparison as such, and only warns when the total grows by
 more than 5% or a file and call by more than 25%; the authoritative gate
 is the one in continuous integration.
+
+## Continuous benchmarking
+
+The gate compares a change with its base commit and keeps no history.
+[CodSpeed](https://codspeed.io) keeps one result per commit of `dev` and
+`main`, compares each pull request with the branch it targets, and links
+every benchmark to a flame graph. The `codspeed` workflow runs
+`bench/benches/engine.rs`, a [divan](https://docs.rs/divan) benchmark
+through CodSpeed's compatible crate, in CPU simulation and for heap
+memory:
+
+| Benchmark | Measures |
+|-----------|----------|
+| `check_file`, `explain_file`, `measure_file` | each file of the benchmark set with a workspace that earlier documents have grown, `check` and `explain` at the file's family threshold |
+| `check_rules_file` | each file with a configuration of rules only, which measures the second tier for every document no first-tier rule removes |
+| `check_short_page`, `check_typical_page` | the cost of one call, on the first document of `web/short.jsonl` and of `web/typical.jsonl` |
+| `check_typical_page_fresh_workspace` | the same call with a new workspace, which grows its buffers |
+| `parse_default_config` | parsing the default configuration, which every `Filter()` pays |
+
+The files come from the loader the driver uses, so a file added to the
+set is benchmarked without any other change. The simulation counts the
+instructions and cache misses of the whole process and converts them
+into a time, so its numbers repeat on every run of the same code; compare
+them with their own history, not with the timings of `cargo xtask bench`.
+The gate still decides whether a change may land. To run the benchmarks
+locally, as ordinary timings:
+
+```sh
+cargo bench -p junkfilter-bench
+```
 
 ## Throughput
 

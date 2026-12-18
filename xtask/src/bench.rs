@@ -619,11 +619,14 @@ fn extract(root: &Path, revision: &str, directory: &Path) -> Result<PathBuf, Err
     // interface.
     let driver = fs::read_to_string(directory.join("bench/src/main.rs")).unwrap_or_default();
     if !driver.contains(DRIVER_COMMANDS_MARKER) {
-        let sources = directory.join("bench/src");
-        if sources.exists() {
-            fs::remove_dir_all(&sources).map_err(at(&sources))?;
+        // The targets the current manifest declares.
+        for part in ["bench/src", "bench/benches"] {
+            let sources = directory.join(part);
+            if sources.exists() {
+                fs::remove_dir_all(&sources).map_err(at(&sources))?;
+            }
+            copy_directory(&root.join(part), &sources)?;
         }
-        copy_directory(&root.join("bench/src"), &sources)?;
         fs::copy(
             root.join("bench/Cargo.toml"),
             directory.join("bench/Cargo.toml"),

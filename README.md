@@ -1,5 +1,7 @@
 # junkfilter
 
+[![CodSpeed](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://app.codspeed.io/viktor-shcherb/junkfilter?utm_source=badge)
+
 junkfilter removes junk documents from text extracted from web pages:
 empty pages, directory listings, login forms full of tokens, pages that
 only name something, and other text with nothing worth keeping. It is
