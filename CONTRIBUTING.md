@@ -63,6 +63,27 @@ maturin develop && pytest tests/python
   field.
 - **A change fragment** when users of the library would notice it.
 
+### Benchmarks
+
+`bench/benches/engine.rs` benchmarks `check`, `explain` and `measure` on
+a fixed mix of generated documents, per document kind, and the parsing
+of the default configuration. Run them with:
+
+```sh
+cargo bench -p junkfilter-bench
+```
+
+[CodSpeed](https://codspeed.io) runs the same benchmarks on every pull
+request and on `dev` and `main`, in CPU simulation and for heap memory,
+and reports the change against the target branch on the pull request.
+To run them as CI does, install the
+[CodSpeed CLI](https://codspeed.io/docs/cli) and `cargo-codspeed`, then:
+
+```sh
+cargo codspeed build -m simulation -p junkfilter-bench
+codspeed run -m simulation -- cargo codspeed run -p junkfilter-bench
+```
+
 ### Change fragments
 
 Add one file to [`changes/`](changes) named `<slug>.<category>.md`,

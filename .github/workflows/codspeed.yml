@@ -1,0 +1,29 @@
+name: codspeed
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  # Lets CodSpeed run the benchmarks on past commits to build a history.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # Authenticates the upload to CodSpeed with OIDC, without a token.
+  id-token: write
+
+jobs:
+  benchmarks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo install cargo-codspeed --locked
+      - name: Build the benchmarks
+        run: cargo codspeed build -m simulation -m memory -p junkfilter-bench --locked
+      - name: Run the benchmarks
+        uses: CodSpeedHQ/action@v5
+        with:
+          mode: simulation,memory
+          run: cargo codspeed run -p junkfilter-bench

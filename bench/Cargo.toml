@@ -11,9 +11,16 @@ publish = false
 name = "throughput"
 path = "src/main.rs"
 
+[[bench]]
+name = "engine"
+harness = false
+
 [dependencies]
 junkfilter = { path = "../crates/junkfilter" }
 serde_json = "1.0.157"
+
+[dev-dependencies]
+divan = { version = "6.2.0", package = "codspeed-divan-compat" }
 
 [lints]
 workspace = true
