@@ -41,25 +41,26 @@ maturin develop
 
 ## Checks
 
-A change passes the same checks as continuous integration:
+A change passes the same checks as continuous integration. In the
+activated environment,
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- --deny warnings
-cargo test --workspace
-ruff check python tests
-ruff format --check python tests
-mypy python
-maturin develop && pytest tests/python
+cargo xtask check
 ```
+
+runs them all: `cargo fmt`, `cargo clippy`, `cargo test`, `ruff`,
+`mypy`, and the Python tests against the package that `maturin develop`
+builds. Continuous integration also runs the benchmark gate,
+`cargo xtask gate`, which [Benchmarks](docs/benchmarks.md) describes.
 
 ## What a change needs
 
 - **Tests** for the behaviour it adds or changes.
 - **Throughput.** A change on the document path reports its effect on
-  documents per second, measured on the benchmark set in
-  `bench/documents` with
-  `cargo run --release -p junkfilter-bench -- time bench/documents`.
+  documents per second on the benchmark set, measured with
+  `cargo xtask bench`, and passes the benchmark gate. The gate fails a
+  change whose unchanged documents run more instructions than before;
+  [Benchmarks](docs/benchmarks.md) explains the limits.
 - **A change fragment** when users of the library would notice it.
 
 ### Change fragments

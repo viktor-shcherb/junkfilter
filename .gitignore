@@ -1,5 +1,6 @@
 # Rust build output
 /target/
+/target-bench/
 **/*.rs.bk
 
 # Python bytecode, environments and caches

@@ -9,21 +9,11 @@ permissions:
   contents: read
 
 jobs:
-  rust:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile default
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- --deny warnings
-      - run: cargo test --workspace --locked
-
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-python@v7
         with:
@@ -32,11 +22,29 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install maturin pytest ruff mypy
-      - run: .venv/bin/ruff check python tests tools
-      - run: .venv/bin/ruff format --check python tests tools
-      - run: .venv/bin/mypy python tools
-      - name: Build the package and run the tests
+      - name: Run the checks
         run: |
           . .venv/bin/activate
-          maturin develop --locked
-          python -I -m pytest tests/python
+          cargo xtask check
+
+  # Compares the instructions of the benchmark set with the base commit
+  # and with the last release; docs/benchmarks.md explains the limits.
+  benchmark-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install --yes valgrind
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - name: Run the gate
+        env:
+          BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+        run: |
+          # A push that creates the branch has no commit before it.
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            cargo xtask gate --base "$BEFORE"
+          else
+            cargo xtask gate
+          fi
