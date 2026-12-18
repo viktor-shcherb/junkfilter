@@ -233,6 +233,11 @@ impl Model {
         Ok(self)
     }
 
+    /// The signals the model reads, in the order of its configuration.
+    pub fn signals(&self) -> &[Signal] {
+        &self.signals
+    }
+
     /// The costliest tier among the signals the model reads.
     pub(crate) fn tier(&self) -> Tier {
         self.signals

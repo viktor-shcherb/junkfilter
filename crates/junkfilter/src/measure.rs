@@ -56,32 +56,55 @@ struct LineCount {
 }
 
 /// Measures documents.
+///
+/// A meter measures the signals it was made for. The parts of the pass
+/// that only other signals read are skipped, and those signals stay zero:
+/// the phrase search, the boilerplate table and the set of distinct words.
 pub(crate) struct Meter {
-    phrases: PhraseCounter,
-    boilerplate: Boilerplate,
+    /// Counts phrases, when a phrase signal is measured.
+    phrases: Option<PhraseCounter>,
+    /// Recognises boilerplate lines, when a boilerplate signal is measured.
+    boilerplate: Option<Boilerplate>,
+    /// Whether `unique_word_ratio` is measured.
+    distinct_words: bool,
 }
 
 impl Meter {
-    pub(crate) fn new() -> Meter {
+    /// A meter of `signals`.
+    pub(crate) fn new(signals: impl IntoIterator<Item = Signal>) -> Meter {
+        let mut phrases = false;
+        let mut boilerplate = false;
+        let mut distinct_words = false;
+        for signal in signals {
+            phrases |= PhraseCounter::signals().any(|(_, phrase)| phrase == signal);
+            boilerplate |= matches!(
+                signal,
+                Signal::boilerplate_line_share | Signal::boilerplate_char_share
+            );
+            distinct_words |= signal == Signal::unique_word_ratio;
+        }
         Meter {
-            phrases: PhraseCounter::new(),
-            boilerplate: Boilerplate::new(),
+            phrases: phrases.then(PhraseCounter::new),
+            boilerplate: boilerplate.then(Boilerplate::new),
+            distinct_words,
         }
     }
 
     /// Measures the first tier of `text` into `signals`.
     pub(crate) fn first_tier(&self, text: &str, workspace: &mut Workspace, signals: &mut Signals) {
         *signals = Signals::default();
-        let mut pass = Pass::new(workspace, &self.boilerplate);
+        let mut pass = Pass::new(workspace, self.boilerplate.as_ref(), self.distinct_words);
         for line in text.split('\n') {
             pass.line(line);
         }
         pass.finish(signals);
         signals.set(Signal::bytes, count(text.len()));
-        let mut counts = [0; FAMILY_COUNT];
-        self.phrases.count(head(text), &mut counts);
-        for (family, signal) in PhraseCounter::signals() {
-            signals.set(signal, f64::from(counts.get(family).copied().unwrap_or(0)));
+        if let Some(phrases) = &self.phrases {
+            let mut counts = [0; FAMILY_COUNT];
+            phrases.count(head(text), &mut counts);
+            for (family, signal) in PhraseCounter::signals() {
+                signals.set(signal, f64::from(counts.get(family).copied().unwrap_or(0)));
+            }
         }
     }
 
@@ -104,7 +127,8 @@ fn head(text: &str) -> &str {
 /// The running counts of the first-tier pass.
 struct Pass<'w> {
     workspace: &'w mut Workspace,
-    boilerplate: &'w Boilerplate,
+    boilerplate: Option<&'w Boilerplate>,
+    distinct_words: bool,
     chars: usize,
     lines: usize,
     /// Letters, weighted by [`content_weight`].
@@ -147,12 +171,17 @@ struct Pass<'w> {
 }
 
 impl<'w> Pass<'w> {
-    fn new(workspace: &'w mut Workspace, boilerplate: &'w Boilerplate) -> Pass<'w> {
+    fn new(
+        workspace: &'w mut Workspace,
+        boilerplate: Option<&'w Boilerplate>,
+        distinct_words: bool,
+    ) -> Pass<'w> {
         workspace.distinct_words.clear();
         workspace.line_counts.clear();
         Pass {
             workspace,
             boilerplate,
+            distinct_words,
             chars: 0,
             lines: 0,
             letters: 0,
@@ -256,7 +285,9 @@ impl<'w> Pass<'w> {
         self.chars += line_chars;
         let trimmed = line.trim();
         if !trimmed.is_empty() {
-            let boilerplate = self.boilerplate.contains(line_hash.finish());
+            let boilerplate = self
+                .boilerplate
+                .is_some_and(|table| table.contains(line_hash.finish()));
             self.nonblank_line(trimmed, &facts, boilerplate);
         }
     }
@@ -423,7 +454,9 @@ impl<'w> Pass<'w> {
         if facts.words == 1 {
             facts.first_word_is_url = is_url;
         }
-        self.workspace.distinct_words.insert(hash_folded(text));
+        if self.distinct_words {
+            self.workspace.distinct_words.insert(hash_folded(text));
+        }
     }
 
     fn finish(self, signals: &mut Signals) {
@@ -886,12 +919,31 @@ mod tests {
     use super::*;
 
     fn measure(text: &str) -> Signals {
-        let meter = Meter::new();
+        let meter = Meter::new(Signal::ALL.iter().copied());
         let mut workspace = Workspace::new();
         let mut signals = Signals::default();
         meter.first_tier(text, &mut workspace, &mut signals);
         Meter::second_tier(text, &mut workspace, &mut signals);
         signals
+    }
+
+    #[test]
+    fn skips_the_parts_no_measured_signal_reads() {
+        let text = "Index of /pub\nSkip to content\nlogin login";
+        let full = measure(text);
+        assert_eq!(full.get(Signal::phrase_index_of), 1.0);
+        assert!(full.get(Signal::boilerplate_line_share) > 0.0);
+        assert!(full.get(Signal::unique_word_ratio) > 0.0);
+
+        let meter = Meter::new([Signal::letters, Signal::lines]);
+        let mut workspace = Workspace::new();
+        let mut signals = Signals::default();
+        meter.first_tier(text, &mut workspace, &mut signals);
+        assert_eq!(signals.get(Signal::phrase_index_of), 0.0);
+        assert_eq!(signals.get(Signal::boilerplate_line_share), 0.0);
+        assert_eq!(signals.get(Signal::unique_word_ratio), 0.0);
+        assert_eq!(signals.get(Signal::letters), full.get(Signal::letters));
+        assert_eq!(signals.get(Signal::lines), full.get(Signal::lines));
     }
 
     #[test]

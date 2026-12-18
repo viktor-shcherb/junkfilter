@@ -3,7 +3,7 @@
 use crate::measure::{Meter, Workspace};
 use crate::model::Model;
 use crate::rule::{ConfigError, Rule, parse_config};
-use crate::signal::{Signals, Tier};
+use crate::signal::{Signal, Signals, Tier};
 
 /// A junk filter: rules, a model, and the means to measure documents.
 ///
@@ -61,8 +61,16 @@ impl Filter {
         // First-tier rules come first, so that `check` can stop before the
         // second tier runs.
         rules.sort_by_key(Rule::tier);
+        let read = rules
+            .iter()
+            .flat_map(|rule| rule.conditions.iter().map(|condition| condition.signal))
+            .chain(
+                model
+                    .iter()
+                    .flat_map(|model| model.signals().iter().copied()),
+            );
         Ok(Filter {
-            meter: Meter::new(),
+            meter: Meter::new(read),
             rules,
             model,
         })
@@ -194,7 +202,7 @@ impl Measurer {
     /// A measurer.
     pub fn new() -> Measurer {
         Measurer {
-            meter: Meter::new(),
+            meter: Meter::new(Signal::ALL.iter().copied()),
         }
     }
 
@@ -210,7 +218,6 @@ impl Measurer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::signal::Signal;
 
     const RULES: &str = r#"
         [[rules]]
@@ -383,6 +390,26 @@ mod tests {
                     signal.name()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn scores_from_the_signals_it_reads_as_from_every_signal() {
+        let filter = Filter::new(crate::DEFAULT_CONFIG).unwrap();
+        let model = filter.model().unwrap();
+        let measurer = Measurer::new();
+        let mut workspace = Workspace::new();
+        for text in [
+            "Skip to content\nHome\nAbout\nContact\nLeave a reply",
+            "Index of /pub\n../\ndata.csv 2024-01-01 12:00",
+            "The committee met on Tuesday to review the budget.",
+        ] {
+            let all = measurer.measure(text, &mut workspace);
+            assert_eq!(
+                filter.explain(text, &mut workspace).score,
+                Some(model.score(&all, None)),
+                "{text:?}"
+            );
         }
     }
 
