@@ -48,6 +48,16 @@ def test_measure_returns_one_column_per_signal():
     assert columns["phrase_index_of"][1] == 1.0
 
 
+def test_measure_counts_boilerplate_lines_at_or_above_the_site_share():
+    page = "Skip to content\nAbstract\nThe survey ran from May to July."
+    every = junkfilter.measure([page])["boilerplate_line_share"][0]
+    common = junkfilter.measure([page], min_site_share=0.001)["boilerplate_line_share"][0]
+    assert every > common > 0
+    assert junkfilter.measure([page], min_site_share=1.0)["boilerplate_line_share"][0] == 0
+    with pytest.raises(ValueError, match="min_site_share"):
+        junkfilter.measure([page], min_site_share=2.0)
+
+
 def test_surrogates_are_read_as_replacement_characters():
     columns = junkfilter.measure(["a\udcff b"])
     assert columns["replacement_share"][0] > 0

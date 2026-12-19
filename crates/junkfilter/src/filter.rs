@@ -2,7 +2,7 @@
 
 use crate::measure::{Meter, Workspace};
 use crate::model::Model;
-use crate::rule::{ConfigError, Rule, parse_config};
+use crate::rule::{ConfigError, Rule, check_site_share, parse_config};
 use crate::signal::{Signal, Signals, Tier};
 
 /// A junk filter: rules, a model, and the means to measure documents.
@@ -57,7 +57,8 @@ impl Filter {
     /// operator, a threshold is not a finite number, a rule has no
     /// condition, two rules share a name, or the model is malformed.
     pub fn new(config: &str) -> Result<Filter, ConfigError> {
-        let (mut rules, model) = parse_config(config)?;
+        let config = parse_config(config)?;
+        let (mut rules, model) = (config.rules, config.model);
         // First-tier rules come first, so that `check` can stop before the
         // second tier runs.
         rules.sort_by_key(Rule::tier);
@@ -70,7 +71,7 @@ impl Filter {
                     .flat_map(|model| model.signals().iter().copied()),
             );
         Ok(Filter {
-            meter: Meter::new(read),
+            meter: Meter::new(read, config.min_site_share),
             rules,
             model,
         })
@@ -199,11 +200,27 @@ impl Default for Measurer {
 }
 
 impl Measurer {
-    /// A measurer.
+    /// A measurer that counts every line of the boilerplate table.
     pub fn new() -> Measurer {
         Measurer {
-            meter: Meter::new(Signal::ALL.iter().copied()),
+            meter: Meter::new(Signal::ALL.iter().copied(), 0.0),
         }
+    }
+
+    /// A measurer that counts as boilerplate the table lines found on at
+    /// least `min_site_share` of the sites of the sample the table was
+    /// mined from, as the `[boilerplate]` setting of a configuration does.
+    ///
+    /// # Errors
+    ///
+    /// When `min_site_share` is not a number from 0 to 1.
+    pub fn with_min_site_share(min_site_share: f64) -> Result<Measurer, ConfigError> {
+        Ok(Measurer {
+            meter: Meter::new(
+                Signal::ALL.iter().copied(),
+                check_site_share(min_site_share)?,
+            ),
+        })
     }
 
     /// Every signal of `text`, both tiers.

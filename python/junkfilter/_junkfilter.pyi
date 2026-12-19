@@ -31,8 +31,12 @@ class Filter:
     def leaves(self, texts: Iterable[str]) -> list[list[int]]:
         """The leaf, within its tree, that each tree of the model reaches for each document."""
 
-def measure(texts: Iterable[str]) -> dict[str, array[float]]:
-    """Every signal of each document: signal name to one double per document."""
+def measure(texts: Iterable[str], min_site_share: float = 0.0) -> dict[str, array[float]]:
+    """Every signal of each document: signal name to one double per document.
+
+    Boilerplate signals count the table lines found on at least
+    `min_site_share` of the sites of the table's sample.
+    """
 
 def signal_names() -> list[str]:
     """The names of every signal, in a fixed order."""

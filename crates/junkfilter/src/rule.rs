@@ -136,6 +136,34 @@ struct RawConfig {
     #[serde(default)]
     rules: Vec<RawRule>,
     model: Option<RawModel>,
+    boilerplate: Option<RawBoilerplate>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawBoilerplate {
+    min_site_share: f64,
+}
+
+/// What a configuration holds.
+pub(crate) struct Config {
+    /// The enabled rules.
+    pub(crate) rules: Vec<Rule>,
+    /// The model, if any.
+    pub(crate) model: Option<Model>,
+    /// The site share a table line needs to count as boilerplate.
+    pub(crate) min_site_share: f64,
+}
+
+/// Checks that a site share is a number from 0 to 1.
+pub(crate) fn check_site_share(share: f64) -> Result<f64, ConfigError> {
+    if (0.0..=1.0).contains(&share) {
+        Ok(share)
+    } else {
+        Err(ConfigError::new(format!(
+            "boilerplate: `min_site_share` is {share}, not a number from 0 to 1"
+        )))
+    }
 }
 
 #[derive(Deserialize)]
@@ -151,9 +179,9 @@ fn enabled() -> bool {
     true
 }
 
-/// Reads the enabled rules of a TOML rule set.
-/// The enabled rules and the model of a TOML configuration.
-pub(crate) fn parse_config(config: &str) -> Result<(Vec<Rule>, Option<Model>), ConfigError> {
+/// The enabled rules, the model and the boilerplate setting of a TOML
+/// configuration. Without a `[boilerplate]` table every table line counts.
+pub(crate) fn parse_config(config: &str) -> Result<Config, ConfigError> {
     let raw: RawConfig = toml::from_str(config).map_err(|error| ConfigError {
         message: error.to_string(),
     })?;
@@ -164,7 +192,14 @@ pub(crate) fn parse_config(config: &str) -> Result<(Vec<Rule>, Option<Model>), C
             "rule `model`: the name is reserved for the model".to_owned(),
         ));
     }
-    Ok((rules, model))
+    let min_site_share = raw.boilerplate.map_or(Ok(0.0), |boilerplate| {
+        check_site_share(boilerplate.min_site_share)
+    })?;
+    Ok(Config {
+        rules,
+        model,
+        min_site_share,
+    })
 }
 
 fn rules_of(raw: Vec<RawRule>) -> Result<Vec<Rule>, ConfigError> {
@@ -200,7 +235,7 @@ mod tests {
     use super::*;
 
     fn parse_rules(config: &str) -> Result<Vec<Rule>, ConfigError> {
-        parse_config(config).map(|(rules, _)| rules)
+        parse_config(config).map(|config| config.rules)
     }
 
     #[test]
@@ -238,5 +273,17 @@ mod tests {
         );
         assert!(error("[[rules]]\nname = \"a\"\nwhen = []").contains("no condition"));
         assert!(error("[[rules]]\nname = \"a\"\nwhen = [\"words < 1\"]\n[[rules]]\nname = \"a\"\nwhen = [\"words < 1\"]").contains("twice"));
+    }
+
+    #[test]
+    fn reads_the_boilerplate_site_share() {
+        let config = parse_config("[boilerplate]\nmin_site_share = 0.001\n").unwrap();
+        assert_eq!(config.min_site_share, 0.001);
+        assert_eq!(parse_config("").unwrap().min_site_share, 0.0);
+        for wrong in ["1.5", "-0.1", "nan"] {
+            let error = parse_config(&format!("[boilerplate]\nmin_site_share = {wrong}\n"));
+            assert!(error.is_err(), "{wrong}");
+        }
+        assert!(parse_config("[boilerplate]\nmin_sites = 3\n").is_err());
     }
 }
