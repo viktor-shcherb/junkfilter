@@ -10,5 +10,6 @@ written as `0`, whitespace collapsed to single spaces, trimmed.
 the script-neutral signals, trained on text labelled by a language-model
 judge (crawled pages and samples of web, PDF and math datasets in many
 languages) and written by `tools/export_trees.py`. Each source family's
-threshold keeps a value-weighted precision of about 0.95 on held-out
-labels of that family and of each of its datasets.
+threshold is the lowest that keeps a value-weighted precision of about
+0.95 on held-out labels of that family; no threshold reaches it on math
+text, so the `math` threshold is the highest a configuration takes.

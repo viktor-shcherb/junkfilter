@@ -1,0 +1,1 @@
+The default model is retrained on the boilerplate table with site shares and removes about a tenth more junk on web pages at the same precision target; the `math` threshold is the highest a configuration takes, since no lower one keeps that precision.
