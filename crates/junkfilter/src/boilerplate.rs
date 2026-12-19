@@ -11,41 +11,47 @@
 //! digits as `0`, collapsing whitespace to single spaces and trimming.
 
 use std::hash::Hasher;
+use std::sync::OnceLock;
 
-use rustc_hash::{FxHashSet, FxHasher};
+use rustc_hash::{FxHashMap, FxHasher};
 use unicode_general_category::{GeneralCategory, get_general_category};
 
 const TABLE: &str = include_str!("../data/boilerplate.tsv");
 
-/// The set of boilerplate lines, by the hash of their normalised form.
+/// The boilerplate lines whose site share reaches a setting. Every
+/// `Boilerplate` reads one table, built the first time one is made.
 pub(crate) struct Boilerplate {
-    hashes: FxHashSet<u64>,
+    /// The site share of each table line, by the hash of the line.
+    shares: &'static FxHashMap<u64, f64>,
+    min_site_share: f64,
 }
 
 impl Boilerplate {
     /// The lines of the table whose site share is at least `min_site_share`.
     pub(crate) fn new(min_site_share: f64) -> Boilerplate {
-        Boilerplate {
-            hashes: TABLE
+        static SHARES: OnceLock<FxHashMap<u64, f64>> = OnceLock::new();
+        let shares = SHARES.get_or_init(|| {
+            TABLE
                 .lines()
                 .filter_map(|row| row.split_once('\t'))
-                .filter(|(share, _)| {
-                    share
-                        .parse::<f64>()
-                        .is_ok_and(|share| share >= min_site_share)
-                })
-                .map(|(_, line)| {
+                .filter_map(|(share, line)| {
                     let mut hash = LineHash::default();
                     line.chars().for_each(|ch| hash.push(ch));
-                    hash.finish()
+                    Some((hash.finish(), share.parse().ok()?))
                 })
-                .collect(),
+                .collect()
+        });
+        Boilerplate {
+            shares,
+            min_site_share,
         }
     }
 
     /// Whether the line with this [`LineHash`] is boilerplate.
     pub(crate) fn contains(&self, hash: u64) -> bool {
-        self.hashes.contains(&hash)
+        self.shares
+            .get(&hash)
+            .is_some_and(|&share| share >= self.min_site_share)
     }
 }
 
@@ -126,7 +132,7 @@ mod tests {
         assert!(all.contains(common) && all.contains(rare));
         let frequent = Boilerplate::new(0.001);
         assert!(frequent.contains(common) && !frequent.contains(rare));
-        assert!(Boilerplate::new(1.0).hashes.is_empty());
+        assert!(!Boilerplate::new(1.0).contains(common));
     }
 
     #[test]
