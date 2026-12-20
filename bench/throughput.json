@@ -1,0 +1,428 @@
+{
+  "commit": "c81a6b3613f92169c525d29455e1cf6e335a417f",
+  "date": "2026-12-20",
+  "runner": "a GitHub-hosted ubuntu-latest runner (AMD EPYC 9V45 96-Core Processor)",
+  "runs": 5,
+  "measures": [
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "math/typical.jsonl",
+      "documents": 100,
+      "bytes": 854228,
+      "median": 6079.151155965791,
+      "low": 5954.340922934753,
+      "high": 6437.7049684790645
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "math/typical.jsonl",
+      "documents": 100,
+      "bytes": 854228,
+      "median": 3316.095715123502,
+      "low": 3300.5123781426078,
+      "high": 3382.6132730632835
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "math/typical.jsonl",
+      "documents": 100,
+      "bytes": 854228,
+      "median": 3157.1891216901927,
+      "low": 3035.9010478412465,
+      "high": 3328.8890445329453
+    },
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "pdf/typical.jsonl",
+      "documents": 40,
+      "bytes": 1169038,
+      "median": 1623.2143019464288,
+      "low": 1603.7482804811405,
+      "high": 1767.2040852103398
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "pdf/typical.jsonl",
+      "documents": 40,
+      "bytes": 1169038,
+      "median": 936.1550888817236,
+      "low": 917.5308163046877,
+      "high": 967.2175631620876
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "pdf/typical.jsonl",
+      "documents": 40,
+      "bytes": 1169038,
+      "median": 858.5959264903653,
+      "low": 843.512330515967,
+      "high": 924.0396017500202
+    },
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "web/multilingual.jsonl",
+      "documents": 250,
+      "bytes": 1272757,
+      "median": 6702.240191613294,
+      "low": 6523.255248402428,
+      "high": 7251.6303550462035
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "web/multilingual.jsonl",
+      "documents": 250,
+      "bytes": 1272757,
+      "median": 4829.038328695332,
+      "low": 4634.71124720024,
+      "high": 5109.419234797026
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "web/multilingual.jsonl",
+      "documents": 250,
+      "bytes": 1272757,
+      "median": 4263.558884693925,
+      "low": 4130.276794134003,
+      "high": 4428.012542540359
+    },
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "web/short.jsonl",
+      "documents": 1000,
+      "bytes": 632935,
+      "median": 50365.78656148142,
+      "low": 47999.48237358209,
+      "high": 50616.95743999676
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "web/short.jsonl",
+      "documents": 1000,
+      "bytes": 632935,
+      "median": 38628.944420829284,
+      "low": 38051.23347449199,
+      "high": 39738.98954797019
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "web/short.jsonl",
+      "documents": 1000,
+      "bytes": 632935,
+      "median": 36904.33451742121,
+      "low": 35668.301630276794,
+      "high": 38360.50132725416
+    },
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "web/stress.jsonl",
+      "documents": 8,
+      "bytes": 2335166,
+      "median": 109.9326483888065,
+      "low": 106.08277716011818,
+      "high": 114.74715521721464
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "web/stress.jsonl",
+      "documents": 8,
+      "bytes": 2335166,
+      "median": 100.27124122786446,
+      "low": 97.17425643564754,
+      "high": 101.76333600568094
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "web/stress.jsonl",
+      "documents": 8,
+      "bytes": 2335166,
+      "median": 89.47560628782665,
+      "low": 87.05524712062866,
+      "high": 94.27887724887826
+    },
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "web/typical.jsonl",
+      "documents": 400,
+      "bytes": 1308361,
+      "median": 14637.15124151219,
+      "low": 14188.829914593885,
+      "high": 15508.293428232717
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "web/typical.jsonl",
+      "documents": 400,
+      "bytes": 1308361,
+      "median": 8873.648496192773,
+      "low": 8683.969026279796,
+      "high": 9120.4325529306
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "web/typical.jsonl",
+      "documents": 400,
+      "bytes": 1308361,
+      "median": 8042.097646868155,
+      "low": 7810.271479374176,
+      "high": 8241.281651157262
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "math/typical.jsonl",
+      "documents": 100,
+      "bytes": 854228,
+      "median": 6188.780965490199,
+      "low": 6086.86479532863,
+      "high": 6446.186461872851
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "math/typical.jsonl",
+      "documents": 100,
+      "bytes": 854228,
+      "median": 3421.1631441513773,
+      "low": 3383.5411363319536,
+      "high": 3563.6876055768726
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "math/typical.jsonl",
+      "documents": 100,
+      "bytes": 854228,
+      "median": 3110.113732194318,
+      "low": 3102.441758170475,
+      "high": 3371.602937245709
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "pdf/typical.jsonl",
+      "documents": 40,
+      "bytes": 1169038,
+      "median": 1697.9358533421325,
+      "low": 1671.4840927569328,
+      "high": 1749.4483770581433
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "pdf/typical.jsonl",
+      "documents": 40,
+      "bytes": 1169038,
+      "median": 962.942876687871,
+      "low": 939.5836662491979,
+      "high": 991.8386064349089
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "pdf/typical.jsonl",
+      "documents": 40,
+      "bytes": 1169038,
+      "median": 908.4558777855798,
+      "low": 857.5554699573497,
+      "high": 919.3645361518961
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "web/multilingual.jsonl",
+      "documents": 250,
+      "bytes": 1272757,
+      "median": 6740.447060960962,
+      "low": 6623.659685902157,
+      "high": 7319.926585237739
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "web/multilingual.jsonl",
+      "documents": 250,
+      "bytes": 1272757,
+      "median": 4878.45276397131,
+      "low": 4721.212318186184,
+      "high": 4922.388212810333
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "web/multilingual.jsonl",
+      "documents": 250,
+      "bytes": 1272757,
+      "median": 4263.490682175085,
+      "low": 4252.734789148265,
+      "high": 4301.830244651147
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "web/short.jsonl",
+      "documents": 1000,
+      "bytes": 632935,
+      "median": 48020.80107434753,
+      "low": 46401.00790411329,
+      "high": 49397.318140529445
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "web/short.jsonl",
+      "documents": 1000,
+      "bytes": 632935,
+      "median": 38005.80789554031,
+      "low": 36817.537695368745,
+      "high": 38580.54906834303
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "web/short.jsonl",
+      "documents": 1000,
+      "bytes": 632935,
+      "median": 35637.262135975456,
+      "low": 35249.05732564203,
+      "high": 36165.74006424284
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "web/stress.jsonl",
+      "documents": 8,
+      "bytes": 2335166,
+      "median": 111.02558440261221,
+      "low": 105.59477272081939,
+      "high": 113.04897625036408
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "web/stress.jsonl",
+      "documents": 8,
+      "bytes": 2335166,
+      "median": 101.35112707773506,
+      "low": 99.51395270827318,
+      "high": 102.46725655617097
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "web/stress.jsonl",
+      "documents": 8,
+      "bytes": 2335166,
+      "median": 87.5486704946457,
+      "low": 86.10163359337449,
+      "high": 90.61714306893838
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "web/typical.jsonl",
+      "documents": 400,
+      "bytes": 1308361,
+      "median": 13819.311056908193,
+      "low": 13067.639047110086,
+      "high": 14136.016396368484
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "web/typical.jsonl",
+      "documents": 400,
+      "bytes": 1308361,
+      "median": 7882.167740374437,
+      "low": 7626.759216880141,
+      "high": 8175.241868617085
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "web/typical.jsonl",
+      "documents": 400,
+      "bytes": 1308361,
+      "median": 7001.2106493430765,
+      "low": 6791.7521776544,
+      "high": 7284.574374699889
+    },
+    {
+      "engine": "python",
+      "call": "check",
+      "file": "all",
+      "documents": 1798,
+      "bytes": 7572485,
+      "median": 9026.76465843848,
+      "low": 9008.53018625067,
+      "high": 9110.363249487562
+    },
+    {
+      "engine": "python",
+      "call": "explain",
+      "file": "all",
+      "documents": 1798,
+      "bytes": 7572485,
+      "median": 6465.948660109285,
+      "low": 6435.509258831113,
+      "high": 6528.163413742339
+    },
+    {
+      "engine": "python",
+      "call": "measure",
+      "file": "all",
+      "documents": 1798,
+      "bytes": 7572485,
+      "median": 5766.69079407722,
+      "low": 5707.927882623363,
+      "high": 5905.949340001247
+    },
+    {
+      "engine": "rust",
+      "call": "check",
+      "file": "all",
+      "documents": 1798,
+      "bytes": 7572485,
+      "median": 9120.583729532995,
+      "low": 9030.91873153584,
+      "high": 9208.121286423708
+    },
+    {
+      "engine": "rust",
+      "call": "explain",
+      "file": "all",
+      "documents": 1798,
+      "bytes": 7572485,
+      "median": 6528.044406154329,
+      "low": 6449.103702276203,
+      "high": 6622.494432362484
+    },
+    {
+      "engine": "rust",
+      "call": "measure",
+      "file": "all",
+      "documents": 1798,
+      "bytes": 7572485,
+      "median": 5942.927129063725,
+      "low": 5884.2652985219665,
+      "high": 6038.218105582885
+    }
+  ]
+}

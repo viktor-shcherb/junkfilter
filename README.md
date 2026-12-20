@@ -16,7 +16,7 @@ Two properties guide the design:
 - **Throughput.** Every signal comes from one pass over the document,
   rules read those signals without rescanning the text, and the cheap
   rules run first.
-  <!-- speed:start --><!-- speed:end -->
+  <!-- speed:start -->junkfilter checks about 9,800 typical web pages (39 MB) a second through `Filter.check`, and 10,000 (40 MB) in the Rust core, on one core of a GitHub-hosted runner ([measured](docs/benchmarks.md#throughput) on 2026-12-20).<!-- speed:end -->
 
 Each rule has settings that trade precision for recall, and a debug mode
 records every rule that fires on a document, so each rule can be tuned
