@@ -3,6 +3,34 @@
 Release notes for every version of junkfilter, newest first. Unreleased
 changes are described by the fragments in [`changes/`](changes).
 
+## 0.1.0a3 (2026-12-20)
+
+### Added
+
+- Each line of the boilerplate table carries its site share, and a
+  `[boilerplate]` table with `min_site_share` sets the share a line needs
+  to count; `measure` takes the same setting.
+
+### Changed
+
+- The default model is retrained on the boilerplate table with site
+  shares and removes about a tenth more junk on web pages at the same
+  precision target; the `math` threshold is the highest a configuration
+  takes, since no lower one keeps that precision.
+
+### Fixed
+
+- `junkfilter.__version__` is the package version in its Python form,
+  such as `0.1.0a2`.
+
+### Performance
+
+- A filter measures only the signals its rules and model read and skips
+  the work for the rest, so the default configuration checks about 13%
+  more documents per second.
+- Filters share one boilerplate table, built when the first filter or
+  measurer is made, so making further filters skips it.
+
 ## 0.1.0a2 (2026-12-18)
 
 ### Added
